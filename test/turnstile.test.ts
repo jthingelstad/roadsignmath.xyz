@@ -28,7 +28,7 @@ import {
 import { FINAL_CODES, RETRY_INTERVAL_MS, TURNSTILE_JS } from '../src/quiz/turnstile.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
 import { MemoryPhotoStore } from '../src/photos.ts';
-import { NOT_CHECKED, TOO_QUICK } from '../src/quiz/account.tsx';
+import { NOT_CHECKED, REFUSED_CHECK, TOO_QUICK } from '../src/quiz/account.tsx';
 import { SIGN_IN_PAUSE, formStamp } from '../src/quiz/pause.ts';
 import { MemoryStore } from '../src/store/memory.ts';
 import { ScriptedModerator } from './support/moderator.ts';
@@ -435,7 +435,7 @@ for (const front of ['site', 'quiz'] as const) {
     assert.equal(t.mailer.sent.length, 2);
   });
 
-  test(`${front}: enforce refuses a missing or failed token with the form again, and lets pass and error through`, async () => {
+  test(`${front}: enforce refuses a missing or failed token back to the form by a GET, and lets pass and error through`, async () => {
     for (const [answer, token, status] of [
       ['pass', '', 403],
       ['fail', TOKEN, 403],
@@ -446,14 +446,10 @@ for (const front of ['site', 'quiz'] as const) {
       const t = setup(cfg('enforce', answer));
       const { lines } = await logged(async () => {
         const res = await t.request(front, '/signin', { email: EMAIL, turnstile_token: token });
-        assert.equal(res.res.status, status, `${answer} ${token ? 'token' : 'none'}`);
-        if (status === 403) {
-          assert.equal(NOT_CHECKED, 'We couldn’t confirm you’re not a bot. Reload the page and try again.');
-          assert.ok(plain(res.html).includes(NOT_CHECKED), 'it says why');
-          assert.match(res.html, new RegExp(`name="email"[^>]* value="${EMAIL}"`), 'what was typed is kept');
-          assert.match(res.html, /class="ts-slot"/, 'with a new widget');
-          assert.ok(res.html.includes('rsmTurnstileLoaded'), 'and the script that draws it');
-        }
+        // 403 here names a refusal, which is answered with a 303 to the sign-in page.
+        assert.equal(res.res.status, 303, `${answer} ${token ? 'token' : 'none'}`);
+        if (status === 403) assert.equal(res.location, `/signin?check=${REFUSED_CHECK}`);
+        else assert.match(res.location!, /^\/signin\/code\?l=/);
       });
       assert.equal(t.mailer.sent.length, status === 303 ? 1 : 0);
       assert.equal(
@@ -466,13 +462,81 @@ for (const front of ['site', 'quiz'] as const) {
     }
   });
 
+  test(`${front}: a refusal lands on a plain GET of the sign-in page, so a reload draws it again`, async () => {
+    const to = front === 'site' ? '/post' : 'twelve-seven';
+    const t = setup(cfg('enforce', 'fail'));
+    const { lines } = await logged(async () => {
+      const res = await t.request(front, '/signin', { email: EMAIL, turnstile_token: TOKEN, to });
+      assert.equal(res.res.status, 303);
+      assert.equal(res.location, `/signin?check=${REFUSED_CHECK}&to=${encodeURIComponent(to)}`, 'only to and the mark');
+      assert.ok(
+        !res.location!.includes(encodeURIComponent(EMAIL)) && !res.location!.includes(EMAIL),
+        'never the email'
+      );
+      // The page it lands on, and a reload of it: the same GET, the same page.
+      for (const visit of ['landing', 'reload']) {
+        const page = await t.request(front, res.location!);
+        assert.equal(page.res.status, 200, visit);
+        assert.equal(NOT_CHECKED, 'We couldn’t confirm you’re not a bot. Reload the page and try again.');
+        assert.ok(plain(page.html).includes(NOT_CHECKED), `${visit}: it says why`);
+        assert.match(page.html, /class="ts-slot"/, `${visit}: with a new widget`);
+        assert.ok(page.html.includes('rsmTurnstileLoaded'), `${visit}: and the script that draws it`);
+        assert.match(page.html, /name="email"[^>]* value=""/, `${visit}: the email is typed again`);
+        assert.match(page.html, new RegExp(`name="to" value="${to}"`), `${visit}: where it goes after`);
+      }
+    });
+    assert.equal(lines.length, 1, 'logged once, at the post');
+    assert.deepEqual([lines[0]!.result, lines[0]!.allowed, lines[0]!.mode], ['fail', false, 'enforce']);
+    assert.equal(t.mailer.sent.length, 0, 'no email went');
+    // A crafted or unchecked address shows nothing more.
+    for (const path of ['/signin?check=refusedx', '/signin?check=REFUSED', '/signin?check=', '/signin']) {
+      const page = await t.request(front, path);
+      assert.equal(page.res.status, 200, path);
+      assert.ok(!plain(page.html).includes(NOT_CHECKED), `${path}: no sentence`);
+    }
+    const odd = await t.request(
+      front,
+      `/signin?check=${REFUSED_CHECK}&to=${encodeURIComponent('https://evil.example')}`
+    );
+    assert.doesNotMatch(odd.html, /evil\.example/, 'to is checked as the GET checks it');
+  });
+
+  test(`${front}: the mark skips nothing on the next post: Turnstile, the pause and the limits still apply`, async () => {
+    const t = setup(cfg('enforce', 'fail'), SIGN_IN_PAUSE);
+    const page = await t.request(front, `/signin?check=${REFUSED_CHECK}`);
+    const at = hiddenFields(page.html).at!;
+    const { lines } = await logged(async () => {
+      const quick = await t.request(front, '/signin', {
+        email: EMAIL,
+        at,
+        turnstile_token: TOKEN,
+        check: REFUSED_CHECK
+      });
+      assert.equal(quick.location, `/signin?check=${REFUSED_CHECK}`, 'still checked, still refused');
+    });
+    assert.equal(lines.length, 1);
+    assert.equal(t.mailer.sent.length, 0);
+    const passing = setup(cfg('enforce', 'pass'), SIGN_IN_PAUSE);
+    const drawn = await passing.request(front, `/signin?check=${REFUSED_CHECK}`);
+    await logged(async () => {
+      const quick = await passing.request(front, `/signin?check=${REFUSED_CHECK}`, {
+        email: EMAIL,
+        at: hiddenFields(drawn.html).at!,
+        turnstile_token: TOKEN
+      });
+      assert.equal(quick.res.status, 429, 'the pause still holds a quick post');
+    });
+    assert.equal(passing.mailer.sent.length, 0);
+  });
+
   test(`${front}: a token made for the other front’s form is refused in enforce and logged in observe`, async () => {
     const other = front === 'site' ? 'quiz' : 'site';
     for (const mode of ['observe', 'enforce'] as const) {
       const t = setup(config(mode, 'pass', SECRET, { ...made, action: turnstileAction(other) }));
       const { lines } = await logged(async () => {
         const res = await t.request(front, '/signin', { email: EMAIL, turnstile_token: TOKEN });
-        assert.equal(res.res.status, mode === 'enforce' ? 403 : 303, mode);
+        assert.equal(res.res.status, 303, mode);
+        assert.equal(res.location?.startsWith(`/signin?check=${REFUSED_CHECK}`), mode === 'enforce', mode);
       });
       assert.equal(t.mailer.sent.length, mode === 'enforce' ? 0 : 1, mode);
       assert.deepEqual(
