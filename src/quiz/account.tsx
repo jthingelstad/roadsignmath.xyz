@@ -110,6 +110,13 @@ function codeTrouble(err: ApiError): CodeSaid {
  */
 export const NOT_CHECKED = 'We couldn’t confirm you’re not a bot. Reload the page and try again.';
 
+/**
+ * The one mark a Turnstile refusal adds to the sign-in page's address (`?check=refused`), so the page
+ * it lands on is a plain GET a reload draws again. It only picks NOT_CHECKED: any other value shows
+ * nothing, and the next post is checked, paused and limited like any other.
+ */
+export const REFUSED_CHECK = 'refused';
+
 /** What the sign-in page says to a form posted too soon after it was drawn; the next press goes through. */
 export const TOO_QUICK = 'That didn’t go through. Press “Email me a code” once more.';
 
@@ -157,7 +164,8 @@ export function mountAccount(app: Hono, front: AccountFront): void {
       return page(c, <LinkPage here={here} loginId={loginId} token={token} to={to} />);
     }
     if (await viewerOf(c)) return go(c, onward(to));
-    return page(c, <SignInPage here={here} to={to} />);
+    const refused = c.req.query('check') === REFUSED_CHECK;
+    return page(c, <SignInPage here={here} to={to} error={refused ? NOT_CHECKED : undefined} />);
   });
 
   if (here.front === 'site') {
@@ -198,19 +206,12 @@ export function mountAccount(app: Hono, front: AccountFront): void {
       } catch {
         // A log line is never in the way of a sign-in.
       }
+      // Refused: back to this front's sign-in page by a GET, so "Reload the page" draws a new widget
+      // instead of posting the old token again. Only `to` (checked by backTo above, as the GET checks
+      // it) and the mark go in the address; never the email or anything else typed, so it is typed
+      // again, and carried math is not kept.
       if (!verdict.allowed) {
-        return page(
-          c,
-          <SignInPage
-            here={here}
-            email={email}
-            error={NOT_CHECKED}
-            to={to}
-            math={math}
-            at={field('at') || undefined}
-          />,
-          403
-        );
+        return go(c, `${paths.signin}?check=${REFUSED_CHECK}${to ? `&to=${encodeURIComponent(to)}` : ''}`);
       }
     }
     // A form posted sooner after it was drawn than anyone types an address sends nothing
