@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KeyedTinylytics, kudoWindows, TinylyticsUnavailable } from '../src/tinylytics.ts';
+import { APP_SITE_UID, KeyedTinylytics, kudoWindows, TinylyticsUnavailable } from '../src/tinylytics.ts';
 
 // Made up: a key shaped like a full-access one. Nothing here reaches the network.
 const KEY = 'tly-fa-example-not-a-real-key';
@@ -62,7 +62,6 @@ test('an ignored kudo, a server error or no answer is unavailable, and never sho
 test('without a key every call is off, and the key is looked for again later', async () => {
   const { tinylytics, sent, keyReads, now } = client(() => ({ status: 200 }), null);
   await assert.rejects(tinylytics.kudos(), (err: unknown) => err instanceof TinylyticsUnavailable && err.off);
-  await assert.rejects(tinylytics.addHits([{ path: '/' }]));
   assert.equal(sent.length, 0);
   assert.equal(keyReads(), 1);
   now.ms += 6 * 60_000;
@@ -106,14 +105,39 @@ test('kudos are read since the start, page by page, at most 700 days a read', as
   ]);
 });
 
-test('app views go as one batch marked as the app’s', async () => {
-  const { tinylytics, sent } = client(() => ({ status: 200, json: { created_count: 2 } }));
-  await tinylytics.addHits([{ path: '/', userAgent: 'RoadSignMath/1.0', country: 'US' }, { path: '/map' }]);
-  assert.equal(sent[0].url, 'https://tinylytics.app/api/v1/sites/1525/hits/batch');
-  assert.deepEqual(sent[0].body, [
-    { path: '/', source: 'ios-app', user_agent: 'RoadSignMath/1.0', country: 'US' },
-    { path: '/map', source: 'ios-app' }
-  ]);
+test('app views go to the app’s own site as counted screens, with no key', async () => {
+  const { tinylytics, sent, keyReads } = client(() => ({ status: 202 }), null);
+  await tinylytics.countScreens({ paths: ['/', '/map', '/', '/signs/exit-7'], appVersion: '95' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, `https://tinylytics.app/collector/app/${APP_SITE_UID}`);
+  assert.equal(sent[0].method, 'POST');
+  assert.equal(sent[0].headers.Authorization, undefined);
+  assert.match(sent[0].headers['User-Agent'], /roadsignmath\.xyz/);
+  assert.deepEqual(sent[0].body, {
+    platform: 'iOS',
+    app_version: '95',
+    events: [
+      { kind: 'screen', name: '/', count: 2 },
+      { kind: 'screen', name: '/map', count: 1 },
+      { kind: 'screen', name: '/signs/exit-7', count: 1 }
+    ]
+  });
+  assert.equal(keyReads(), 0);
+  await tinylytics.countScreens({ paths: ['/'] });
+  assert.deepEqual(sent[1].body, { platform: 'iOS', events: [{ kind: 'screen', name: '/', count: 1 }] });
+  await tinylytics.countScreens({ paths: [] });
+  assert.equal(sent.length, 2);
+});
+
+test('app views the collector doesn’t take, or no answer, are unavailable', async () => {
+  for (const answer of [{ status: 200 }, { status: 400 }, { status: 429 }, new Error('socket closed')]) {
+    const { tinylytics } = client(() => answer);
+    await assert.rejects(tinylytics.countScreens({ paths: ['/'] }), (err: unknown) => {
+      assert.ok(err instanceof TinylyticsUnavailable);
+      assert.equal(err.off, false);
+      return true;
+    });
+  }
 });
 
 test('a key that is slow to read counts against the call’s deadline', async () => {
@@ -127,7 +151,7 @@ test('a key that is slow to read counts against the call’s deadline', async ()
     1525
   );
   const started = Date.now();
-  await assert.rejects(tinylytics.addHits([{ path: '/' }], 20), TinylyticsUnavailable);
+  await assert.rejects(tinylytics.removeKudo('u', 20), TinylyticsUnavailable);
   assert.ok(Date.now() - started < 150);
   assert.equal(sent.length, 0);
 });

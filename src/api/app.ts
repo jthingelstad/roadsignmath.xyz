@@ -24,7 +24,7 @@ import { HeartCounts, heartView, setHeart } from '../hearts.ts';
 import type { Mailer } from '../mail/mailer.ts';
 import type { Moderator } from '../moderation/moderator.ts';
 import type { PhotoStore } from '../photos.ts';
-import { TinylyticsUnavailable, VIEW_PATH, type Hit, type Tinylytics } from '../tinylytics.ts';
+import { TinylyticsUnavailable, VIEW_PATH, type Tinylytics } from '../tinylytics.ts';
 import type { Newsletter } from '../newsletter.ts';
 import { nowSeconds } from '../store/store.ts';
 import { bodyUpTo, limit } from './input.ts';
@@ -112,10 +112,13 @@ export type ApiOptions = {
   turnstile?: TurnstileConfig;
 };
 
-/** The viewer's two-letter country from CloudFront, when it sent one. */
-function viewerCountry(c: Context): string | undefined {
-  const raw = c.req.header('cloudfront-viewer-country')?.trim().toUpperCase();
-  return raw && /^[A-Z]{2}$/.test(raw) ? raw : undefined;
+/**
+ * The app's build from its User-Agent, when it is the system's own (`RoadSignMath/95 CFNetwork/…
+ * Darwin/…`: the first part is the app's name and its build number), else nothing.
+ */
+export function appBuild(userAgent: string | undefined): string | undefined {
+  const match = /^[^\s/]{1,80}\/([0-9][0-9.]{0,39}) CFNetwork\//.exec(userAgent ?? '');
+  return match?.[1];
 }
 
 /** The body of `POST /app/views`: its paths, checked. */
@@ -589,11 +592,9 @@ export function createApi(options: ApiOptions): Hono {
       await limit(store, `views:${network(clientIp(c))}`, LIMITS.viewBatchesAnHour, 3600, now, later);
       await limit(store, 'views-all', LIMITS.viewBatchesAllAnHour, 3600, now, later);
       if (tinylytics) {
-        const userAgent = c.req.header('user-agent')?.slice(0, 512) || undefined;
-        const country = viewerCountry(c);
-        const hits: Hit[] = paths.map((path) => ({ path, userAgent, country }));
+        const appVersion = appBuild(c.req.header('user-agent'));
         // Awaited, briefly: work after the answer may never run on the platform.
-        await tinylytics.addHits(hits).catch((err: unknown) => {
+        await tinylytics.countScreens({ paths, ...(appVersion ? { appVersion } : {}) }).catch((err: unknown) => {
           if (!(err instanceof TinylyticsUnavailable)) throw err;
           if (!err.off)
             console.error({ event: 'tinylytics', op: 'views', outcome: 'unavailable', detail: err.message });

@@ -28,7 +28,7 @@ us-east-1:
   `bounce.roadsignmath.xyz` as the MAIL FROM domain. The function may send only as that address.
 - **The runtime secret**, `roadsignmath-xyz-runtime` in Secrets Manager, with three keys:
   `ANTHROPIC_API_KEY` (the moderator's), `TINYLYTICS_API_KEY` (a full-access Tinylytics key,
-  for hearts and the app's screen views) and `BUTTONDOWN_API_KEY` (the players' newsletter, from
+  for hearts; the app's screen views need no key) and `BUTTONDOWN_API_KEY` (the players' newsletter, from
   the 1Password item "Buttondown - Road Sign Math"; without it new players aren't added or
   tagged and deleted ones aren't removed). The owner keeps that secret by hand; no stack or deploy
   writes it, and the function may read it and no other. Without the first, posting and reporting

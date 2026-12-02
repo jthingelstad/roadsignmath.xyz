@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createApp } from '../src/api/app.ts';
+import { appBuild, createApp } from '../src/api/app.ts';
 import { LIMITS } from '../src/api/contract.ts';
 import { HeartCounts, heartUid } from '../src/hearts.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
@@ -426,29 +426,35 @@ test('heart counts are read once a minute and kept through a short outage', asyn
   assert.equal(await counts.counts(), undefined, 'too old to show');
 });
 
-test('the app’s views go to Tinylytics as the app’s, with its User-Agent and country and nothing else', async () => {
+test('the app’s views go to its Tinylytics site with its build and nothing else', async () => {
   const { tinylytics, call } = await setup();
-  const headers = { 'user-agent': 'RoadSignMath/1.0 CFNetwork Darwin', 'cloudfront-viewer-country': 'US' };
+  const headers = {
+    'user-agent': 'RoadSignMath/95 CFNetwork/3826.400.120 Darwin/25.1.0',
+    'cloudfront-viewer-country': 'US'
+  };
   const res = await call('POST', '/app/views', {
     body: { views: [{ path: '/' }, { path: '/signs/exit-seven' }, { path: '/capture' }] },
     headers
   });
   assert.equal(res.res.status, 202);
   assert.deepEqual(res.body, { accepted: 3 });
-  assert.deepEqual(tinylytics!.hits, [
-    [
-      { path: '/', userAgent: headers['user-agent'], country: 'US' },
-      { path: '/signs/exit-seven', userAgent: headers['user-agent'], country: 'US' },
-      { path: '/capture', userAgent: headers['user-agent'], country: 'US' }
-    ]
-  ]);
-  // Signed in, it says no more about who.
+  assert.deepEqual(tinylytics!.screens, [{ paths: ['/', '/signs/exit-seven', '/capture'], appVersion: '95' }]);
+  // Signed in, it says no more about who; a User-Agent that isn't the app's names no build.
   await call('POST', '/app/views', {
     as: 'ada',
     body: { views: [{ path: '/map' }] },
-    headers: { 'cloudfront-viewer-country': 'zz9' }
+    headers: { 'user-agent': 'curl/8.7.1', 'cloudfront-viewer-country': 'zz9' }
   });
-  assert.deepEqual(tinylytics!.hits[1], [{ path: '/map', userAgent: undefined, country: undefined }]);
+  assert.deepEqual(tinylytics!.screens[1], { paths: ['/map'] });
+});
+
+test('the app’s build is read from the system’s User-Agent only', () => {
+  assert.equal(appBuild('RoadSignMath/95 CFNetwork/3826.400.120 Darwin/25.1.0'), '95');
+  assert.equal(appBuild('Road%20Sign%20Math/1.2.3 CFNetwork/1 Darwin/2'), '1.2.3');
+  assert.equal(appBuild('RoadSignMath/95'), undefined);
+  assert.equal(appBuild('RoadSignMath/beta CFNetwork/1 Darwin/2'), undefined);
+  assert.equal(appBuild(`RoadSignMath/${'9'.repeat(41)} CFNetwork/1`), undefined);
+  assert.equal(appBuild(undefined), undefined);
 });
 
 test('app views are checked, and dropped quietly when Tinylytics can’t take them', async () => {
@@ -470,7 +476,7 @@ test('app views are checked, and dropped quietly when Tinylytics can’t take th
     const res = await call('POST', '/app/views', { body });
     assert.equal(res.res.status, 400, JSON.stringify(body));
   }
-  assert.deepEqual(tinylytics!.hits, []);
+  assert.deepEqual(tinylytics!.screens, []);
   tinylytics!.state = 'down';
   const down = await call('POST', '/app/views', { body: { views: [{ path: '/' }] } });
   assert.equal(down.res.status, 202);

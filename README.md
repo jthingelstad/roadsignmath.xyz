@@ -42,7 +42,7 @@ main ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
 - Hearts: a ❤️ on every sign, from the website (Tinylytics' kudos button, no
   account) and from the app (signed in, one per player per sign), counted
   together in [Tinylytics](https://tinylytics.app). The app's screen views are
-  counted there too, as the app's, with nothing about who.
+  counted there too, on the app's own site, with nothing about who.
 
 - Feeds and open data, for anyone who wants to follow the signs or build
   something with them: Atom and JSON Feed of new signs (`/feed.xml`,
