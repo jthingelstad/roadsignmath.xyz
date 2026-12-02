@@ -795,6 +795,38 @@ test('while a checkbox shows the page asks for it, and never gives up on the per
   assert.equal(page.button.disabled, false);
 });
 
+test('a retryable error after a token starts the clock again, so a retry that stalls is still said', () => {
+  const page = pageScript({ hold: true });
+  page.load();
+  page.options().callback('a-token');
+  page.wait(2 * GIVE_UP_MS);
+  assert.equal(page.button.disabled, false, 'the clock ran out with a token in hand: nothing to say');
+  page.options()['error-callback']('600010');
+  assert.equal(page.button.disabled, true);
+  assert.equal(page.note.textContent, CHECKING);
+  page.wait(GIVE_UP_MS + 100);
+  assert.equal(page.note.textContent, STUCK, 'not Checking for ever');
+  assert.equal(page.note.dataset.kind, 'stop');
+  page.options().callback('b-token');
+  assert.equal(page.button.disabled, false, 'a late token still frees it');
+});
+
+test('a checkbox that shows after the clock gave up is asked for, not called a failure', () => {
+  const page = pageScript({ hold: true });
+  page.load();
+  page.wait(GIVE_UP_MS + 100);
+  assert.equal(page.note.textContent, STUCK);
+  page.options()['before-interactive-callback']();
+  assert.equal(page.note.textContent, ASKING, 'the hint follows the widget');
+  assert.equal(page.note.dataset.kind, 'wait');
+  assert.equal(page.button.disabled, true);
+  page.wait(10 * GIVE_UP_MS);
+  assert.equal(page.note.textContent, ASKING);
+  page.options()['after-interactive-callback']();
+  page.wait(GIVE_UP_MS + 100);
+  assert.equal(page.note.textContent, STUCK, 'and the clock runs again once the checkbox is gone');
+});
+
 test('observe: a check that cannot run is said before any press, and the button comes free', () => {
   const blocked = pageScript();
   blocked.wait(3500);
