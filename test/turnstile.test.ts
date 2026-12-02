@@ -722,7 +722,7 @@ test('a retryable error waits for the retry: a token that comes in time is poste
     turnstile_token: 'a-token',
     turnstile_reason: '',
     turnstile_wait_ms: '2000',
-    turnstile_page_ms: '2000'
+    turnstile_page_ms: '0'
   });
 });
 
@@ -832,7 +832,7 @@ test('the post says how long the page was open at the press', () => {
   page.press();
   page.wait(5300);
   assert.equal(page.posts[0]!.turnstile_reason, 'solving-timeout');
-  assert.equal(page.posts[0]!.turnstile_page_ms, String(42_000 + 5000));
+  assert.equal(page.posts[0]!.turnstile_page_ms, '42000', 'at the press, not at the post after the wait');
 });
 
 test('back from the browser’s cache after a post, the form can be pressed again', () => {
