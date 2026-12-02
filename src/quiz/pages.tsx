@@ -41,6 +41,8 @@ export type Here = {
    * `widgetKey`): unset in tests and `npm run dev`, and while the mode is `off`.
    */
   turnstile?: string;
+  /** The form's button stays held when the widget gives no token (`widgetHolds`: enforce). */
+  turnstileHolds?: boolean;
 };
 
 /** Where each shared page lives on a front. */
@@ -767,7 +769,8 @@ export const HomePage: FC<{ here: Here; sample?: Sign; more: Sign[] }> = ({ here
 
 /**
  * Cloudflare Turnstile's place in the sign-in form (src/quiz/turnstile.ts): the slot the widget
- * draws into, and the fields the page's script fills. Without scripts the form says `no-script`.
+ * draws into, the words under it (`.ts-note`, empty and hidden until the script speaks), and the
+ * fields the page's script fills. Without scripts the form says `no-script`.
  */
 const TurnstileSlot: FC<{ here: Here; siteKey: string }> = ({ here, siteKey }) => (
   <>
@@ -775,7 +778,13 @@ const TurnstileSlot: FC<{ here: Here; siteKey: string }> = ({ here, siteKey }) =
     <input type="hidden" name="turnstile_reason" value="no-script" />
     <input type="hidden" name="turnstile_wait_ms" value="" />
     <input type="hidden" name="turnstile_page_ms" value="" />
-    <div class="ts-slot" data-sitekey={siteKey} data-action={turnstileAction(onSite(here) ? 'site' : 'quiz')} />
+    <div
+      class="ts-slot"
+      data-sitekey={siteKey}
+      data-action={turnstileAction(onSite(here) ? 'site' : 'quiz')}
+      {...(here.turnstileHolds ? { 'data-hold': '' } : {})}
+    />
+    <p class="ts-note" role="status" hidden />
   </>
 );
 

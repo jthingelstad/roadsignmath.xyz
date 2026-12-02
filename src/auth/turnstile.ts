@@ -103,6 +103,12 @@ export const widgetKey = (config: TurnstileConfig | undefined): string | undefin
   config && config.mode !== 'off' && config.siteKey ? config.siteKey : undefined;
 
 /**
+ * Whether the form's button stays held when its widget can give no token: only in enforce, where
+ * that post would be refused. In observe nobody is refused, so the page lets it go (src/quiz/turnstile.ts).
+ */
+export const widgetHolds = (config: TurnstileConfig | undefined): boolean => config?.mode === 'enforce';
+
+/**
  * Reads a secret once an hour at most (and a missing one every five minutes), so a sign-in costs no
  * Secrets Manager call. An error is not kept: the next post asks again.
  */
@@ -136,9 +142,10 @@ export type TurnstileClient = { client_reason?: string; client_wait_ms?: number;
 
 /**
  * What the page says about its own token: why it has none (`turnstile_reason`: `no-script` is the
- * form's own value, which the script replaces), how long it waited after the press
- * (`turnstile_wait_ms`) and how long the page had been open at the press (`turnstile_page_ms`), so a
- * widget that had a minute and gave nothing reads apart from a press a second after the page came.
+ * form's own value, which the script replaces), how long the widget held the button from the page
+ * being drawn (`turnstile_wait_ms`: until its token, or until the page said why there is none; until
+ * 2026-12-02 it was the wait after the press) and how long the page had been open at the press
+ * (`turnstile_page_ms`).
  * Logged beside the verdict only: a bot can say anything, so a reason never lets anything through.
  */
 export function turnstileClient(field: (key: string) => string): TurnstileClient {

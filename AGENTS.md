@@ -146,17 +146,28 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   Turnstile** (`src/auth/turnstile.ts`, the page's half `src/quiz/turnstile.ts`; Jamie,
   2026-11-28: "our pattern is using Turnstile on other sites. Lets also make sure our
   observability tools can see turnstile success too."), Release Notes' check for a server-drawn
-  form: the widget "Road Sign Math sign-in" (managed, interaction-only; its public site key is
-  `TURNSTILE_SITE_KEY`) is drawn in the form, whose `turnstile_reason` says `no-script` until its
-  script runs; the script waits for the token on submit (five seconds, two minutes on a visible
-  checkbox) and posts the token, `turnstile_wait_ms`, how long the page was open at the press
-  (`turnstile_page_ms`) and, without one, why (`unsupported` at once when Cloudflare says the browser
-  can't run it). One press is one post: a second press, waiting or after the post, is stopped (Back
-  from the browser's cache makes it pressable again). A Cloudflare error
-  inside that wait is not the end: the widget retries on its own (`RETRY_INTERVAL_MS`, under the
-  five seconds) and the form posts without a token, the last error as its reason, only when the wait
-  runs out; a script that didn't load or came empty, and the codes Cloudflare never retries
-  (`FINAL_CODES`), post at once. The server asks
+  form: the widget "Road Sign Math sign-in" (managed, always shown, as wide as the form; its public
+  site key is `TURNSTILE_SITE_KEY`) is drawn in the form, whose `turnstile_reason` says `no-script`
+  until its script runs. Since 2026-12-02 the form follows Cloudflare's own guide for a sign-in
+  form (Jamie: "Approved: build the Turnstile form changes for roadsignmath.xyz (button gated on the
+  widget, widget always shown, blocked-script notice)"; before it the widget was hidden unless it
+  asked and a press waited five seconds for a token, which no real sign-in ever got): **the button
+  follows the widget, not a clock**. The script holds it (disabled, "Checking your browser…" under
+  the widget, or "Check the box above to continue." while a checkbox shows) until the widget gives a
+  token, and a press then posts at once with the token, how long the widget held the button
+  (`turnstile_wait_ms`) and how long the page was open at the press (`turnstile_page_ms`). **A check
+  that can't run is said on the page before any press** (`.ts-note`; the words are `BLOCKED`,
+  `UNSUPPORTED` and `STUCK` in `src/quiz/turnstile.ts`, and changing them is the owner's call): a
+  script that didn't load (`script-blocked`), came empty or never arrived, a browser Cloudflare
+  won't run in (`unsupported`), a code Cloudflare never retries (`FINAL_CODES`), or nothing in
+  `GIVE_UP_MS` (15 seconds; never while a checkbox is showing). What the button does then is the
+  mode's: in `observe` it comes free, the sentence ends "You can still sign in." and the form posts
+  with the reason; in `enforce` (`data-hold` on the slot, `widgetHolds`) it stays held, since that
+  post would only be refused and lose what was typed. A token that comes later frees it either
+  way. A Cloudflare error is not the end: the widget retries on its own (`RETRY_INTERVAL_MS`) and
+  the button stays held meanwhile. One press is one post (Back from the browser's cache asks the
+  widget for a new token before the next). Without scripts the button is pressable as drawn and the
+  post says `no-script`. The server asks
   siteverify (three seconds at most), counts a pass made on a hostname the widget isn't on
   (`widgetHostnames`, from the configured origins) or for another front's action (`signin-site`,
   `signin-quiz`) as a `fail` (`hostname-mismatch`, `action-mismatch`), and logs one line per new form posted, `event: turnstile`
