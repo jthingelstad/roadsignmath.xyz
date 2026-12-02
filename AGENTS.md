@@ -186,8 +186,12 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   Enforcing is the owner's call, made from the observe numbers on the product dashboard. Enforce
   ran from 2026-11-28 18:58 to 2026-12-02 09:00 Central and refused all 26 sign-in posts in that
   time: no form has ever posted a token (30 posts since the widget went in, every one `missing`, 29
-  `solving-timeout`), so it went back to observe. Enforce again only once the log holds a `pass`
-  from a real sign-in. "Send
+  `solving-timeout`), so it went back to observe. The form was the fault (the hidden widget and the
+  five-second wait above), and with the new form in place the log held real passes (Safari, the
+  widget freeing the button in 1.8 seconds), so enforce is on again since 2026-12-02 11:30 Central
+  (Jamie: "Approved: deploy roadsignmath.xyz with TurnstileMode=enforce on the sign-in forms").
+  Back to observe is `TURNSTILE_MODE=observe ./deploy.sh`; a release keeps the mode it finds. If a
+  day's log shows people refused and no pass, go back to observe first and ask after. "Send
   the email again" is neither checked nor paused. `/privacy` names Turnstile. The app's
   `POST /auth/start` is unchanged. A try at the
   code is counted before the code is compared, in one conditional write, so five is the most a
