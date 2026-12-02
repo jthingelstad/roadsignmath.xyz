@@ -488,7 +488,10 @@ for (const front of ['site', 'quiz'] as const) {
       for (const visit of ['landing', 'reload']) {
         const page = await t.request(front, res.location!);
         assert.equal(page.res.status, 200, visit);
-        assert.equal(NOT_CHECKED, 'We couldn’t confirm you’re not a bot. Reload the page and try again.');
+        assert.equal(
+          NOT_CHECKED,
+          'We couldn’t confirm you’re not a bot. If your browser has a content or ad blocker, turn it off for this site, then reload the page and try again.'
+        );
         assert.ok(plain(page.html).includes(NOT_CHECKED), `${visit}: it says why`);
         assert.match(page.html, /class="ts-slot"/, `${visit}: with a new widget`);
         assert.ok(page.html.includes('rsmTurnstileLoaded'), `${visit}: and the script that draws it`);

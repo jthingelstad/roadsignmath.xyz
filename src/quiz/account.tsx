@@ -104,11 +104,14 @@ function codeTrouble(err: ApiError): CodeSaid {
 
 /**
  * What the sign-in page says when Turnstile, enforced, found no person behind the form (no token, or
- * one Cloudflare rejected). Only in `enforce`, which is the owner's call. The same sentence on every
- * site that uses Turnstile (Jamie, 2026-11-28). The page it is on draws a new widget, so pressing
- * the button again there is a fresh try too.
+ * one Cloudflare rejected). Only in `enforce`, which is the owner's call. It names a content blocker
+ * because that is what refused the owner on 2026-12-02: Cloudflare's script never loaded
+ * (`script-blocked`), and the old sentence ("Reload the page and try again.", the one every site
+ * that uses Turnstile shows; Jamie, 2026-11-28) gave a person nothing to do about it. The page it
+ * is on draws a new widget, so pressing the button again there is a fresh try too.
  */
-export const NOT_CHECKED = 'We couldn’t confirm you’re not a bot. Reload the page and try again.';
+export const NOT_CHECKED =
+  'We couldn’t confirm you’re not a bot. If your browser has a content or ad blocker, turn it off for this site, then reload the page and try again.';
 
 /**
  * The one mark a Turnstile refusal adds to the sign-in page's address (`?check=refused`), so the page

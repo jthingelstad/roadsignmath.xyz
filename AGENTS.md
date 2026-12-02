@@ -167,8 +167,11 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   `enforce` (a missing or rejected token sends no email, is logged at the post with `allowed: false`,
   and is answered 303 to that front's `GET /signin?check=refused`, with `to` if there was one (checked
   again by `backTo`) and never the email or carried math, so it is typed again; that page, and a reload
-  of it, draws a new widget and `NOT_CHECKED`, the sentence every site shows (Jamie, 2026-11-28): "We
-  couldn’t confirm you’re not a bot. Reload the page and try again." The mark only picks the sentence,
+  of it, draws a new widget and `NOT_CHECKED`: "We couldn’t confirm you’re not a bot. If your browser
+  has a content or ad blocker, turn it off for this site, then reload the page and try again." (It
+  names a blocker since 2026-12-02, when Cloudflare's script never loaded in Jamie's browser and the
+  sentence every site shows, "Reload the page and try again.", gave nothing to do about it. The other
+  sites still show that one.) The mark only picks the sentence,
   any other value shows nothing, and the next post is checked, paused and limited as any other; a
   Cloudflare `error` goes ahead) and `off` (no widget). The secret is `TURNSTILE_SECRET_KEY` in the
   runtime secret; until it is there every post is `unconfigured` and goes ahead in any mode.
