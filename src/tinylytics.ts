@@ -1,14 +1,25 @@
 // The server's side of Tinylytics (https://tinylytics.app/docs/api): hearts are kudos at a sign's
-// path, and the iPhone app's screen views are hits. The website's own counting is the script in
-// src/web/tinylytics.ts and needs no key; this needs the full-access key, TINYLYTICS_API_KEY in
-// the runtime secret. Without the key every call fails as `off`, and hearts and app views go
-// quietly without. The key never leaves this file: no error, log line or answer carries it, and a
+// path, and the iPhone app's screen views go to the app's own App Analytics site. The website's own
+// counting is the script in src/web/tinylytics.ts and needs no key; hearts need the full-access
+// key, TINYLYTICS_API_KEY in the runtime secret. Without the key every kudo call fails as `off`, and
+// hearts go quietly without. App views need no key: App Analytics' collector takes them by the app
+// site's public uid. The key never leaves this file: no error, log line or answer carries it, and a
 // failure is described by its status code or its error's name alone.
 
 /** The site's numeric id in Tinylytics (its public uid is in src/web/tinylytics.ts). */
 export const TINYLYTICS_SITE_ID = 1525;
 
+/**
+ * The iPhone app's own site in Tinylytics, an App Analytics site (Jamie, 2026-12-02: "Approved:
+ * create a Tinylytics App Analytics site for the Road Sign Math iPhone app and point
+ * roadsignmath.xyz's app screen-view hand-off at it"). Its uid is public, like the website's; it
+ * keeps no country and no daily actives, since every view reaches it from this server.
+ */
+export const APP_SITE_UID = 'reruJEj4sFyy9199uXnD';
+
 const BASE = 'https://tinylytics.app/api/v1';
+/** App Analytics' collector (https://tinylytics.app/docs/app-analytics): no key, 202 when taken. */
+const COLLECTOR = 'https://tinylytics.app/collector/app';
 /** Tinylytics refuses a request without a User-Agent. */
 const USER_AGENT = 'roadsignmath.xyz (+https://roadsignmath.xyz)';
 /** The first day a kudo can be on a sign: the hearts are as old as this server. */
@@ -22,17 +33,14 @@ const KEY_RETRY = 5 * 60 * 1000;
 
 export type Kudo = { uid: string; path: string };
 
-/** One app screen view, as Tinylytics takes it from a server. */
-export type Hit = { path: string; userAgent?: string; country?: string };
+/** A batch of the app's screen views: their paths, and the app's build when the request said. */
+export type Screens = { paths: string[]; appVersion?: string };
 
 /**
  * An app screen's path: `/`, or one or two parts of lowercase letters, digits and hyphens, the
  * same as the website's page for that screen where it has one (`/signs/<slug>`).
  */
 export const VIEW_PATH = /^\/(?:[a-z0-9-]{1,80}(?:\/[a-z0-9-]{1,80})?)?$/;
-
-/** Marks the app's hits apart from the website's in Tinylytics' sources. */
-export const APP_SOURCE = 'ios-app';
 
 /** Tinylytics couldn't be asked: no key (`off`), or it failed or didn't answer in time. */
 export class TinylyticsUnavailable extends Error {
@@ -51,8 +59,8 @@ export interface Tinylytics {
   removeKudo(uid: string, timeoutMs?: number): Promise<void>;
   /** Every kudo on the site since KUDOS_SINCE, or only those at `path`. */
   kudos(path?: string, timeoutMs?: number): Promise<Kudo[]>;
-  /** Counts the app's screen views. */
-  addHits(hits: Hit[], timeoutMs?: number): Promise<void>;
+  /** Counts the app's screen views on its App Analytics site. */
+  countScreens(screens: Screens, timeoutMs?: number): Promise<void>;
 }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -77,7 +85,8 @@ export class KeyedTinylytics implements Tinylytics {
     private readonly readKey: () => Promise<string | undefined>,
     private readonly fetcher: Fetch = (url, init) => fetch(url, init),
     private readonly site = TINYLYTICS_SITE_ID,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly appSite = APP_SITE_UID
   ) {}
 
   private async apiKey(): Promise<string> {
@@ -171,15 +180,27 @@ export class KeyedTinylytics implements Tinylytics {
     return out;
   }
 
-  async addHits(hits: Hit[], timeoutMs = 2000): Promise<void> {
-    if (!hits.length) return;
-    const rows = hits.map((h) => ({
-      path: h.path,
-      source: APP_SOURCE,
-      ...(h.userAgent ? { user_agent: h.userAgent } : {}),
-      ...(h.country ? { country: h.country } : {})
-    }));
-    const { status } = await this.call('POST', '/hits/batch', rows, timeoutMs);
-    if (status !== 200) KeyedTinylytics.failed('app views', status);
+  async countScreens({ paths, appVersion }: Screens, timeoutMs = 2000): Promise<void> {
+    if (!paths.length) return;
+    // One event per screen, with how many times it was seen in this batch.
+    const counts = new Map<string, number>();
+    for (const path of paths) counts.set(path, (counts.get(path) ?? 0) + 1);
+    const body = {
+      platform: 'iOS',
+      ...(appVersion ? { app_version: appVersion } : {}),
+      events: [...counts].map(([name, count]) => ({ kind: 'screen', name, count }))
+    };
+    let res: Response;
+    try {
+      res = await this.fetcher(`${COLLECTOR}/${encodeURIComponent(this.appSite)}`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (err) {
+      throw new TinylyticsUnavailable(`Tinylytics didn't answer (${(err as Error).name})`);
+    }
+    if (res.status !== 202) KeyedTinylytics.failed('app views', res.status);
   }
 }

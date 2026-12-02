@@ -6,7 +6,7 @@
  * Bump on every change to the surface. tools/export-api-contract.ts refuses a changed surface
  * under a version already in contracts/api-versions.json.
  */
-export const API_VERSION = '1.15.0';
+export const API_VERSION = '1.15.1';
 
 export const LIMITS = {
   /** Signs per page of the feed. */
@@ -681,8 +681,8 @@ export const ROUTES: Route[] = [
     description:
       `Up to ${LIMITS.viewsMax} screen views at once, each the path of the website page it matches ` +
       '(`/`, `/map`, `/signs/<slug>`, `/players/<handle>`) or a short one of its own (`/capture`): lowercase ' +
-      'letters, digits and hyphens, at most two parts. They are counted in the site’s analytics as the app’s, ' +
-      'with the request’s User-Agent and country and nothing about who sent them; signed in or not makes no ' +
+      'letters, digits and hyphens, at most two parts. They are counted in the app’s own analytics, with the ' +
+      'app’s build from the User-Agent and nothing about who sent them or where; signed in or not makes no ' +
       'difference. The answer comes once they are passed on, or a moment later if the counter is slow; a view ' +
       `that can’t be counted is dropped. At most ${LIMITS.viewBatchesAnHour} batches an hour from one network.`,
     params: [],

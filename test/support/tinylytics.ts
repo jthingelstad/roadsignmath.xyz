@@ -1,10 +1,10 @@
 // A Tinylytics that keeps its kudos and hits in memory, for tests. Nothing reaches the network.
 
-import { TinylyticsUnavailable, type Hit, type Kudo, type Tinylytics } from '../../src/tinylytics.ts';
+import { TinylyticsUnavailable, type Kudo, type Screens, type Tinylytics } from '../../src/tinylytics.ts';
 
 export class FakeTinylytics implements Tinylytics {
   kudosKept: Kudo[] = [];
-  hits: Hit[][] = [];
+  screens: Screens[] = [];
   reads = 0;
   calls: string[] = [];
   /** `off` acts as a missing key; `down` as Tinylytics failing; a set fails only those calls. */
@@ -37,8 +37,8 @@ export class FakeTinylytics implements Tinylytics {
     return this.kudosKept.filter((k) => !path || k.path === path).map((k) => ({ ...k }));
   }
 
-  async addHits(hits: Hit[]): Promise<void> {
-    this.check('addHits');
-    this.hits.push(hits);
+  async countScreens(screens: Screens): Promise<void> {
+    this.check('countScreens');
+    this.screens.push(screens);
   }
 }
