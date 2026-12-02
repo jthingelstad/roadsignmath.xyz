@@ -25,7 +25,18 @@ import {
   type TurnstileExpect,
   type TurnstileMode
 } from '../src/auth/turnstile.ts';
-import { FINAL_CODES, RETRY_INTERVAL_MS, TURNSTILE_JS } from '../src/quiz/turnstile.ts';
+import {
+  ASKING,
+  BLOCKED,
+  CHECKING,
+  FINAL_CODES,
+  GIVE_UP_MS,
+  RETRY_INTERVAL_MS,
+  STILL,
+  STUCK,
+  TURNSTILE_JS,
+  UNSUPPORTED
+} from '../src/quiz/turnstile.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
 import { MemoryPhotoStore } from '../src/photos.ts';
 import { NOT_CHECKED, REFUSED_CHECK, TOO_QUICK } from '../src/quiz/account.tsx';
@@ -377,6 +388,14 @@ for (const front of ['site', 'quiz'] as const) {
     assert.match(page.html, /class="ts-slot" data-sitekey="1x00000000000000000000AA"/);
     assert.match(page.html, new RegExp(`data-action="signin-${front}"`));
     assert.match(page.html, /challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
+    assert.match(
+      page.html,
+      /<p class="ts-note" role="status" hidden=""><\/p>/,
+      'the words under it, empty until the script speaks'
+    );
+    assert.doesNotMatch(page.html, /<button[^>]* disabled/, 'pressable as drawn: only the script holds the button');
+    assert.doesNotMatch(page.html, /data-hold/, 'observe: the button comes free when the check cannot run');
+    assert.match((await setup(cfg('enforce')).request(front, '/signin')).html, /class="ts-slot"[^>]* data-hold=""/);
     assert.deepEqual(
       { ...hiddenFields(page.html), at: undefined },
       {
@@ -611,7 +630,7 @@ test('the line holds only small words and counts', () => {
 // ---- The page's script, run here as a browser would, with a made-up page, clock and widget
 
 /** The sign-in form's script on a made-up page: the clock, Cloudflare's script and widget are the test's to move. */
-function pageScript() {
+function pageScript({ hold = false }: { hold?: boolean } = {}) {
   let now = 0;
   let nextId = 1;
   let timers: { id: number; at: number; run: () => void }[] = [];
@@ -623,10 +642,19 @@ function pageScript() {
   };
   const posts: Record<string, string>[] = [];
   let onSubmit: ((event: { preventDefault: () => void }) => void) | undefined;
-  const slot = { dataset: { sitekey: '1x00000000000000000000AA', action: 'signin-site' } as Record<string, string> };
+  const slot = {
+    dataset: { sitekey: '1x00000000000000000000AA', action: 'signin-site', ...(hold ? { hold: '' } : {}) } as Record<
+      string,
+      string
+    >
+  };
+  const button = { disabled: false };
+  const note = { dataset: {} as Record<string, string>, textContent: '', hidden: true };
   const form = {
     querySelector: (selector: string) => {
       if (selector === '.ts-slot') return slot;
+      if (selector === '.ts-note') return note;
+      if (selector === 'button[type="submit"]') return button;
       const name = /name="([^"]+)"/.exec(selector)?.[1];
       return name ? fields[name] : null;
     },
@@ -640,10 +668,13 @@ function pageScript() {
   type Options = Record<string, unknown> & {
     callback: (token: string) => void;
     'error-callback': (code: string) => unknown;
+    'expired-callback': () => void;
     'before-interactive-callback': () => void;
+    'after-interactive-callback': () => void;
     'unsupported-callback': () => void;
   };
   let options: Options | undefined;
+  const resets: unknown[] = [];
   const shown: ((event: { persisted: boolean }) => void)[] = [];
   const window: Record<string, unknown> = {
     addEventListener: (type: string, listener: (event: { persisted: boolean }) => void) =>
@@ -667,16 +698,24 @@ function pageScript() {
   return {
     posts,
     slot,
+    button,
+    note,
+    resets,
     options: () => options!,
     /** Cloudflare's script arrives, with the widget, or without its API. */
     load(api = true) {
-      if (api) window.turnstile = { render: (_slot: unknown, given: Options) => void (options = given) };
+      if (api) {
+        window.turnstile = {
+          render: (_slot: unknown, given: Options) => ((options = given), 'widget-1'),
+          reset: (id: unknown) => void resets.push(id)
+        };
+      }
       (window.rsmTurnstileLoaded as () => void)();
     },
     blocked: () => script.onerror!(),
     /** The page comes back from the browser's cache (Back after the post). */
     restored: () => shown.forEach((listener) => listener({ persisted: true })),
-    /** A press of the button; says whether the page stopped the browser's own post. */
+    /** A press of the button, or of Return; says whether the page stopped the browser's own post. */
     press: () => {
       let stopped = false;
       onSubmit!({ preventDefault: () => void (stopped = true) });
@@ -697,151 +736,198 @@ function pageScript() {
   };
 }
 
-test('the widget retries on its own, under the wait, and the error callback leaves it to', () => {
+test('the widget is always shown, as wide as the form, and retries on its own', () => {
   const page = pageScript();
   page.load();
   const options = page.options();
+  assert.equal(options.appearance, 'always', 'Cloudflare’s default: a person sees it work, ask or fail');
+  assert.equal(options.size, 'flexible');
   assert.equal(options.retry, 'auto');
   assert.equal(options['retry-interval'], RETRY_INTERVAL_MS);
-  assert.ok(RETRY_INTERVAL_MS < 5000, 'a retry fits inside the five seconds');
+  assert.ok(RETRY_INTERVAL_MS < GIVE_UP_MS, 'retries fit before the page gives up');
   assert.ok(!options['error-callback']('600010'), 'falsy: Cloudflare goes on retrying');
 });
 
-test('a retryable error waits for the retry: a token that comes in time is posted', () => {
+test('the button is held, with a word under the widget, until the widget gives a token', () => {
   const page = pageScript();
+  assert.equal(page.button.disabled, true, 'held from the moment the script runs');
+  assert.deepEqual([page.note.textContent, page.note.hidden, page.note.dataset.kind], [CHECKING, false, 'wait']);
+  assert.equal(page.slot.dataset.turnstile, 'on', 'the slot keeps the widget’s height');
   page.load();
-  page.options()['error-callback']('600010');
-  page.press();
-  page.wait(1000);
-  assert.equal(page.posts.length, 0, 'the first error is not the end');
-  page.options()['error-callback']('600010');
-  page.wait(1000);
+  assert.ok(page.press(), 'a press of Return while held is stopped');
+  page.wait(4300);
+  assert.equal(page.posts.length, 0, 'and posts nothing: no five-second clock sends the form without a token');
   page.options().callback('a-token');
-  assert.equal(page.posts.length, 1);
-  assert.deepEqual(page.posts[0], {
-    turnstile_token: 'a-token',
-    turnstile_reason: '',
-    turnstile_wait_ms: '2000',
-    turnstile_page_ms: '0'
-  });
+  assert.equal(page.button.disabled, false);
+  assert.equal(page.note.hidden, true, 'the widget says Success itself');
+  page.wait(700);
+  page.press();
+  assert.deepEqual(page.posts, [
+    { turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '4300', turnstile_page_ms: '5000' }
+  ]);
 });
 
-test('an error before the press is forgotten once the retry brings a token', () => {
+test('a retryable error keeps the button held, and is forgotten once the retry brings a token', () => {
   const page = pageScript();
   page.load();
   page.options()['error-callback']('600010');
+  assert.equal(page.button.disabled, true, 'the first error is not the end');
+  assert.equal(page.note.textContent, CHECKING);
   page.wait(2500);
   page.options().callback('a-token');
   page.press();
   assert.deepEqual(page.posts, [
-    { turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '0', turnstile_page_ms: '2500' }
+    { turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '2500', turnstile_page_ms: '2500' }
   ]);
 });
 
-test('when the five seconds run out after an error, the form goes without a token and says the last error', () => {
+test('while a checkbox shows the page asks for it, and never gives up on the person', () => {
   const page = pageScript();
   page.load();
-  page.press();
-  page.options()['error-callback']('600010');
-  page.wait(3000);
-  page.options()['error-callback']('300030');
-  page.wait(1900);
-  assert.equal(page.posts.length, 0, 'not before the five seconds');
-  page.wait(200);
-  assert.equal(page.posts.length, 1);
-  assert.equal(page.posts[0]!.turnstile_token, '');
-  assert.equal(page.posts[0]!.turnstile_reason, 'error:300030');
-  assert.ok(Number(page.posts[0]!.turnstile_wait_ms) >= 5000 && Number(page.posts[0]!.turnstile_wait_ms) < 5300);
-  page.wait(10_000);
-  page.press();
-  assert.equal(page.posts.length, 1, 'one press, one post');
+  page.options()['before-interactive-callback']();
+  assert.equal(page.note.textContent, ASKING);
+  page.wait(10 * GIVE_UP_MS);
+  assert.equal(page.button.disabled, true);
+  assert.equal(page.note.textContent, ASKING, 'no give-up while it is the person’s to answer');
+  page.options()['after-interactive-callback']();
+  assert.equal(page.note.textContent, CHECKING);
+  page.options().callback('a-token');
+  assert.equal(page.button.disabled, false);
 });
 
-test('with no error and no token the reasons are the timeouts they were', () => {
-  const quiet = pageScript();
-  quiet.load();
-  quiet.press();
-  quiet.wait(5300);
-  assert.equal(quiet.posts[0]!.turnstile_reason, 'solving-timeout');
-  const asking = pageScript();
-  asking.load();
-  asking.options()['before-interactive-callback']();
-  assert.equal(asking.slot.dataset.turnstile, 'asking');
-  asking.press();
-  asking.wait(60_000);
-  assert.equal(asking.posts.length, 0, 'two minutes while a checkbox shows');
-  asking.wait(60_300);
-  assert.equal(asking.posts[0]!.turnstile_reason, 'interactive-timeout');
-  const never = pageScript();
-  never.press();
-  never.wait(5300);
-  assert.equal(never.posts[0]!.turnstile_reason, 'loading-timeout');
-});
-
-test('a script that did not load, or came empty, and the codes Cloudflare never retries, post at once', () => {
+test('observe: a check that cannot run is said before any press, and the button comes free', () => {
   const blocked = pageScript();
-  blocked.press();
+  blocked.wait(3500);
   blocked.blocked();
+  assert.deepEqual([blocked.note.textContent, blocked.note.dataset.kind], [BLOCKED + STILL, 'wait']);
+  assert.equal(blocked.button.disabled, false, 'observe refuses nobody');
+  assert.equal(blocked.slot.dataset.turnstile, 'none', 'no room kept for a widget that did not come');
+  blocked.wait(500);
+  blocked.press();
   assert.deepEqual(blocked.posts, [
-    { turnstile_token: '', turnstile_reason: 'script-blocked', turnstile_wait_ms: '0', turnstile_page_ms: '0' }
+    { turnstile_token: '', turnstile_reason: 'script-blocked', turnstile_wait_ms: '3500', turnstile_page_ms: '4000' }
   ]);
+
   const empty = pageScript();
   empty.load(false);
+  assert.equal(empty.note.textContent, BLOCKED + STILL);
   empty.press();
-  assert.deepEqual(empty.posts, [
-    { turnstile_token: '', turnstile_reason: 'script-empty', turnstile_wait_ms: '0', turnstile_page_ms: '0' }
-  ]);
+  assert.equal(empty.posts[0]!.turnstile_reason, 'script-empty');
+
+  const unsupported = pageScript();
+  unsupported.load();
+  unsupported.options()['unsupported-callback']();
+  assert.equal(unsupported.note.textContent, UNSUPPORTED + STILL);
+  unsupported.press();
+  assert.equal(unsupported.posts[0]!.turnstile_reason, 'unsupported');
+
   for (const code of FINAL_CODES) {
     const page = pageScript();
     page.load();
-    page.press();
-    page.wait(100);
     page.options()['error-callback'](code);
-    assert.equal(page.posts.length, 1, code);
+    assert.equal(page.note.textContent, STUCK + STILL, code);
+    page.press();
     assert.equal(page.posts[0]!.turnstile_reason, `error:${code}`);
   }
 });
 
-test('a browser Cloudflare does not support says so at once, instead of waiting out the five seconds', () => {
-  const page = pageScript();
-  page.load();
-  page.wait(1000);
-  page.options()['unsupported-callback']();
-  page.press();
-  assert.deepEqual(page.posts, [
-    { turnstile_token: '', turnstile_reason: 'unsupported', turnstile_wait_ms: '0', turnstile_page_ms: '1000' }
-  ]);
+test('a widget that gives nothing in time is said too, by what it was doing', () => {
+  const never = pageScript();
+  never.wait(GIVE_UP_MS - 1);
+  assert.equal(never.button.disabled, true, 'not before');
+  never.wait(1);
+  assert.equal(never.note.textContent, BLOCKED + STILL, 'the script never came');
+  never.press();
+  assert.equal(never.posts[0]!.turnstile_reason, 'loading-timeout');
+  assert.equal(never.posts[0]!.turnstile_wait_ms, String(GIVE_UP_MS));
+
+  const quiet = pageScript();
+  quiet.load();
+  quiet.wait(GIVE_UP_MS);
+  assert.equal(quiet.note.textContent, STUCK + STILL);
+  quiet.press();
+  assert.equal(quiet.posts[0]!.turnstile_reason, 'solving-timeout');
+
+  const failing = pageScript();
+  failing.load();
+  failing.options()['error-callback']('600010');
+  failing.wait(3000);
+  failing.options()['error-callback']('300030');
+  failing.wait(GIVE_UP_MS);
+  failing.press();
+  assert.equal(failing.posts[0]!.turnstile_reason, 'error:300030', 'the last error is the reason');
+
+  const late = pageScript();
+  late.load();
+  late.wait(GIVE_UP_MS);
+  late.options().callback('a-late-token');
+  assert.equal(late.note.hidden, true, 'a token that comes after all is taken');
+  late.press();
+  assert.equal(late.posts[0]!.turnstile_token, 'a-late-token');
+  assert.equal(late.posts[0]!.turnstile_reason, '');
 });
 
-test('a second press, while waiting or once sent, posts nothing more: the browser’s own post is stopped too', () => {
+test('enforce: with no token the button stays held and the page says what to do, as an error', () => {
+  const blocked = pageScript({ hold: true });
+  blocked.blocked();
+  assert.deepEqual([blocked.note.textContent, blocked.note.dataset.kind], [BLOCKED, 'stop']);
+  assert.equal(blocked.button.disabled, true, 'that post would only be refused, and lose what was typed');
+  assert.ok(blocked.press());
+  assert.equal(blocked.posts.length, 0);
+
+  const stuck = pageScript({ hold: true });
+  stuck.load();
+  stuck.wait(GIVE_UP_MS);
+  assert.equal(stuck.note.textContent, STUCK);
+  assert.equal(stuck.button.disabled, true);
+  stuck.options().callback('a-late-token');
+  assert.equal(stuck.button.disabled, false, 'a token that comes later frees it');
+  stuck.press();
+  assert.equal(stuck.posts[0]!.turnstile_token, 'a-late-token');
+
+  const passing = pageScript({ hold: true });
+  passing.load();
+  passing.options().callback('a-token');
+  assert.equal(passing.button.disabled, false);
+});
+
+test('a token that expires holds the button again until the widget’s own refresh', () => {
   const page = pageScript();
   page.load();
-  assert.ok(page.press(), 'the first press is held for the token');
-  assert.ok(page.press(), 'a press while waiting is held, and starts no second wait');
   page.options().callback('a-token');
+  page.wait(300_000);
+  page.options()['expired-callback']();
+  assert.equal(page.button.disabled, true);
+  assert.equal(page.note.textContent, CHECKING);
+  page.options().callback('a-new-token');
+  page.press();
+  assert.equal(page.posts[0]!.turnstile_token, 'a-new-token');
+});
+
+test('one press, one post: a second press is stopped, and the browser’s own post always is', () => {
+  const page = pageScript();
+  page.load();
+  page.options().callback('a-token');
+  assert.ok(page.press(), 'the form goes by form.submit(), so the browser’s own post is stopped');
   assert.equal(page.posts.length, 1);
   assert.ok(page.press(), 'a press after the post is stopped, not sent again by the browser');
   page.wait(10_000);
   assert.equal(page.posts.length, 1, 'one press, one post');
 });
 
-test('the post says how long the page was open at the press', () => {
-  const page = pageScript();
-  page.load();
-  page.wait(42_000);
-  page.press();
-  page.wait(5300);
-  assert.equal(page.posts[0]!.turnstile_reason, 'solving-timeout');
-  assert.equal(page.posts[0]!.turnstile_page_ms, '42000', 'at the press, not at the post after the wait');
-});
-
-test('back from the browser’s cache after a post, the form can be pressed again', () => {
+test('back from the browser’s cache after a post, the spent token is replaced before the next press', () => {
   const page = pageScript();
   page.load();
   page.options().callback('a-token');
   page.press();
   assert.equal(page.posts.length, 1);
   page.restored();
+  assert.deepEqual(page.resets, ['widget-1'], 'the widget is asked for a new token');
+  assert.equal(page.button.disabled, true, 'held until it comes');
+  page.press();
+  assert.equal(page.posts.length, 1, 'the spent token is not posted again');
+  page.options().callback('a-new-token');
   page.press();
   assert.equal(page.posts.length, 2, 'a press after Back posts again');
+  assert.equal(page.posts[1]!.turnstile_token, 'a-new-token');
 });

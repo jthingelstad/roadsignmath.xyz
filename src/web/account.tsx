@@ -22,7 +22,7 @@ import { Hono, type Context } from 'hono';
 import type { Child } from 'hono/jsx';
 import type { ApiOptions } from '../api/app.ts';
 import { ApiError } from '../api/errors.ts';
-import { widgetKey } from '../auth/turnstile.ts';
+import { widgetHolds, widgetKey } from '../auth/turnstile.ts';
 import { isPublic, photoUrl, signPath } from '../api/views.ts';
 import type { Player, Sign } from '../domain/types.ts';
 import { deleteSign } from '../posting/posting.ts';
@@ -161,7 +161,8 @@ export function createAccount(options: AccountOptions): Hono {
     quiz: quizAt,
     front: 'site',
     quizNav: quizOpen ? quizAt : undefined,
-    turnstile: widgetKey(options.turnstile)
+    turnstile: widgetKey(options.turnstile),
+    turnstileHolds: widgetHolds(options.turnstile)
   };
   const jar = jarFor(urls.site, true);
   const app = new Hono();

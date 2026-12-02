@@ -21,7 +21,7 @@ import { LIMITS } from '../api/contract.ts';
 import { ApiError } from '../api/errors.ts';
 import { earnedBadgeView, isPublic, signPath } from '../api/views.ts';
 import type { Viewer } from '../auth/auth.ts';
-import { widgetKey } from '../auth/turnstile.ts';
+import { widgetHolds, widgetKey } from '../auth/turnstile.ts';
 import { sameWayKey } from '../domain/equation.ts';
 import { isUlid } from '../domain/ids.ts';
 import type { Player, Sign } from '../domain/types.ts';
@@ -120,7 +120,8 @@ export function createQuiz(options: QuizOptions): Hono {
   const here: Here = {
     site: urls.site,
     quiz: urls.quiz ?? quizOrigin(urls.site),
-    turnstile: widgetKey(options.turnstile)
+    turnstile: widgetKey(options.turnstile),
+    turnstileHolds: widgetHolds(options.turnstile)
   };
   // One sign-in for Quiz and the site while the site's is open (D5a); else Quiz's own cookie.
   const jar = jarFor(urls.site, options.siteSignInOpen ?? SITE_SIGNIN_OPEN);
