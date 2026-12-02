@@ -1003,8 +1003,11 @@ export function createSite({
               Amazon Web Services hosts this website, the app’s server and the photos, and sends the sign-in emails.
             </li>
             <li>
-              Tinylytics counts visits to this website and to Quiz and screens viewed in the app, and keeps the hearts.
-              It uses no cookies.
+              Tinylytics counts visits to this website and to Quiz, and the screens viewed in the app, and keeps the
+              hearts. It uses no cookies. The app sends it how many times each screen was viewed, the kind of device
+              (iPhone, iPad or Mac) and the app’s version, straight from your phone, with a random number the app makes
+              new each day so Tinylytics can count how many phones used the app that day. Nothing in it says who you
+              are, and Tinylytics may count the country the counts come from without keeping your IP address.
             </li>
             <li>
               Buttondown sends the newsletter. The game gives it your email address and a note of whether you play in

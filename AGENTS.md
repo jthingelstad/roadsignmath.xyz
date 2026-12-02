@@ -278,9 +278,16 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
 - **App views**: `POST /app/views` (public) passes up to 20 screen paths to the app's App
   Analytics site in Tinylytics (`APP_SITE_UID`; Jamie, 2026-12-02), as screen events counted per
   path, with platform `iOS` and the app's build from the system User-Agent (`appBuild`), and no
-  IP, country or visitor id. The site keeps country and daily actives off: every view reaches it
-  from this server, so both would be the server's. Until 2026-12-02 they were hits on site 1525
-  with source `ios-app`. It waits on Tinylytics two seconds at most and answers 202 either way.
+  IP, country or visitor id. Until 2026-12-02 they were hits on site 1525 with source `ios-app`.
+  It waits on Tinylytics two seconds at most and answers 202 either way. Since roadsignmath-ios
+  PR #51 (Jamie, 2026-12-02: "natively report App Analytics instead of routing through the
+  server") the app sends its counts to the collector itself, with the marketing version, the
+  device's platform and a random daily `client_key`, and no longer calls this route: it stays
+  for the builds before that one, and retiring the forward is a later step, once the site's
+  Versions card shows those builds have gone. Country and daily actives stay off on the site
+  until the new build is out (forwarded views come from this server, so their country would be
+  the server's); turning them on is Jamie's, in the site's settings. `/privacy` says what the
+  app sends.
 - **Feedback** (`src/feedback.ts`): `POST /feedback`, signed in, emails the player's message to
   `FEEDBACK_TO` in the stack's environment (admin@thingelstad.com; Jamie, 2026-10-31: "Route
   the inbound requests to admin@thingelstad.com"), with their name, handle, page, sign count,
