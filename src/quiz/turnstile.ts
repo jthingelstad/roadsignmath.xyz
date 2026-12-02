@@ -102,7 +102,7 @@ export const TURNSTILE_JS = `(() => {
       sending = true;
       tokenField.value = token;
       waitField.value = String(Date.now() - started);
-      if (pageField) pageField.value = String(Date.now() - drawn);
+      if (pageField) pageField.value = String(started - drawn);
       reasonField.value = token ? '' : final || (timedOut
         ? lastError || (interactive ? 'interactive-timeout' : loaded ? 'solving-timeout' : 'loading-timeout')
         : 'no-widget');
