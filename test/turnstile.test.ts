@@ -253,6 +253,11 @@ test('the page’s own words are kept small and never trusted', () => {
     client_reason: 'other'
   });
   assert.deepEqual(turnstileClient(form({ turnstile_wait_ms: '99999999' })), { client_wait_ms: 600000 });
+  assert.deepEqual(turnstileClient(form({ turnstile_wait_ms: '5003', turnstile_page_ms: '61000' })), {
+    client_wait_ms: 5003,
+    client_page_ms: 61000
+  });
+  assert.deepEqual(turnstileClient(form({ turnstile_page_ms: 'soon' })), {});
   assert.deepEqual(turnstileClient(form({})), {});
   assert.equal(turnstileToken(form({ turnstile_token: ' abc ' })), 'abc');
   assert.equal(turnstileToken(form({ 'cf-turnstile-response': 'def' })), 'def', 'Cloudflare’s own field too');
@@ -374,7 +379,13 @@ for (const front of ['site', 'quiz'] as const) {
     assert.match(page.html, /challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
     assert.deepEqual(
       { ...hiddenFields(page.html), at: undefined },
-      { at: undefined, turnstile_token: '', turnstile_reason: 'no-script', turnstile_wait_ms: '' }
+      {
+        at: undefined,
+        turnstile_token: '',
+        turnstile_reason: 'no-script',
+        turnstile_wait_ms: '',
+        turnstile_page_ms: ''
+      }
     );
     const off = setup(cfg('off'));
     assert.doesNotMatch(
@@ -607,7 +618,8 @@ function pageScript() {
   const fields: Record<string, { value: string }> = {
     turnstile_token: { value: '' },
     turnstile_reason: { value: 'no-script' },
-    turnstile_wait_ms: { value: '' }
+    turnstile_wait_ms: { value: '' },
+    turnstile_page_ms: { value: '' }
   };
   const posts: Record<string, string>[] = [];
   let onSubmit: ((event: { preventDefault: () => void }) => void) | undefined;
@@ -629,9 +641,14 @@ function pageScript() {
     callback: (token: string) => void;
     'error-callback': (code: string) => unknown;
     'before-interactive-callback': () => void;
+    'unsupported-callback': () => void;
   };
   let options: Options | undefined;
-  const window: Record<string, unknown> = {};
+  const shown: ((event: { persisted: boolean }) => void)[] = [];
+  const window: Record<string, unknown> = {
+    addEventListener: (type: string, listener: (event: { persisted: boolean }) => void) =>
+      void (type === 'pageshow' && shown.push(listener))
+  };
   runInNewContext(TURNSTILE_JS, {
     window,
     document: {
@@ -657,7 +674,14 @@ function pageScript() {
       (window.rsmTurnstileLoaded as () => void)();
     },
     blocked: () => script.onerror!(),
-    press: () => onSubmit!({ preventDefault: () => {} }),
+    /** The page comes back from the browser's cache (Back after the post). */
+    restored: () => shown.forEach((listener) => listener({ persisted: true })),
+    /** A press of the button; says whether the page stopped the browser's own post. */
+    press: () => {
+      let stopped = false;
+      onSubmit!({ preventDefault: () => void (stopped = true) });
+      return stopped;
+    },
     /** Moves the clock on, running each timer as it comes due. */
     wait(ms: number) {
       const until = now + ms;
@@ -694,7 +718,12 @@ test('a retryable error waits for the retry: a token that comes in time is poste
   page.wait(1000);
   page.options().callback('a-token');
   assert.equal(page.posts.length, 1);
-  assert.deepEqual(page.posts[0], { turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '2000' });
+  assert.deepEqual(page.posts[0], {
+    turnstile_token: 'a-token',
+    turnstile_reason: '',
+    turnstile_wait_ms: '2000',
+    turnstile_page_ms: '2000'
+  });
 });
 
 test('an error before the press is forgotten once the retry brings a token', () => {
@@ -704,7 +733,9 @@ test('an error before the press is forgotten once the retry brings a token', () 
   page.wait(2500);
   page.options().callback('a-token');
   page.press();
-  assert.deepEqual(page.posts, [{ turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '0' }]);
+  assert.deepEqual(page.posts, [
+    { turnstile_token: 'a-token', turnstile_reason: '', turnstile_wait_ms: '0', turnstile_page_ms: '2500' }
+  ]);
 });
 
 test('when the five seconds run out after an error, the form goes without a token and says the last error', () => {
@@ -752,12 +783,14 @@ test('a script that did not load, or came empty, and the codes Cloudflare never 
   blocked.press();
   blocked.blocked();
   assert.deepEqual(blocked.posts, [
-    { turnstile_token: '', turnstile_reason: 'script-blocked', turnstile_wait_ms: '0' }
+    { turnstile_token: '', turnstile_reason: 'script-blocked', turnstile_wait_ms: '0', turnstile_page_ms: '0' }
   ]);
   const empty = pageScript();
   empty.load(false);
   empty.press();
-  assert.deepEqual(empty.posts, [{ turnstile_token: '', turnstile_reason: 'script-empty', turnstile_wait_ms: '0' }]);
+  assert.deepEqual(empty.posts, [
+    { turnstile_token: '', turnstile_reason: 'script-empty', turnstile_wait_ms: '0', turnstile_page_ms: '0' }
+  ]);
   for (const code of FINAL_CODES) {
     const page = pageScript();
     page.load();
@@ -767,4 +800,48 @@ test('a script that did not load, or came empty, and the codes Cloudflare never 
     assert.equal(page.posts.length, 1, code);
     assert.equal(page.posts[0]!.turnstile_reason, `error:${code}`);
   }
+});
+
+test('a browser Cloudflare does not support says so at once, instead of waiting out the five seconds', () => {
+  const page = pageScript();
+  page.load();
+  page.wait(1000);
+  page.options()['unsupported-callback']();
+  page.press();
+  assert.deepEqual(page.posts, [
+    { turnstile_token: '', turnstile_reason: 'unsupported', turnstile_wait_ms: '0', turnstile_page_ms: '1000' }
+  ]);
+});
+
+test('a second press, while waiting or once sent, posts nothing more: the browser’s own post is stopped too', () => {
+  const page = pageScript();
+  page.load();
+  assert.ok(page.press(), 'the first press is held for the token');
+  assert.ok(page.press(), 'a press while waiting is held, and starts no second wait');
+  page.options().callback('a-token');
+  assert.equal(page.posts.length, 1);
+  assert.ok(page.press(), 'a press after the post is stopped, not sent again by the browser');
+  page.wait(10_000);
+  assert.equal(page.posts.length, 1, 'one press, one post');
+});
+
+test('the post says how long the page was open at the press', () => {
+  const page = pageScript();
+  page.load();
+  page.wait(42_000);
+  page.press();
+  page.wait(5300);
+  assert.equal(page.posts[0]!.turnstile_reason, 'solving-timeout');
+  assert.equal(page.posts[0]!.turnstile_page_ms, String(42_000 + 5000));
+});
+
+test('back from the browser’s cache after a post, the form can be pressed again', () => {
+  const page = pageScript();
+  page.load();
+  page.options().callback('a-token');
+  page.press();
+  assert.equal(page.posts.length, 1);
+  page.restored();
+  page.press();
+  assert.equal(page.posts.length, 2, 'a press after Back posts again');
 });
