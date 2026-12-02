@@ -9,7 +9,9 @@
 // long it waited (`turnstile_wait_ms`) and, with no token, why (`turnstile_reason`):
 // `script-blocked` (the script didn't load: a content blocker or the network), `script-empty`
 // (it loaded without the API), `error:<code>` (Cloudflare's error callback), `loading-timeout` /
-// `solving-timeout` / `interactive-timeout`, or `no-widget`. If the script can't load, the form
+// `solving-timeout` / `interactive-timeout`, `unsupported` (Cloudflare's unsupported-callback: it
+// won't run in this browser, so the wait ends at once), or `no-widget`. It also posts how long the
+// page had been open at the press (`turnstile_page_ms`). If the script can't load, the form
 // still posts and the server decides. Release Notes' reasons, the same words.
 //
 // Cloudflare's first error is not the end. The widget retries on its own (`retry: 'auto'`, every
@@ -41,6 +43,9 @@ export const TURNSTILE_JS = `(() => {
   if (!slot) return;
   const field = (name) => form.querySelector('input[name="' + name + '"]');
   const tokenField = field('turnstile_token'), reasonField = field('turnstile_reason'), waitField = field('turnstile_wait_ms');
+  // How long the page had been open at the press: a widget that had a whole minute and still gave no
+  // token is a different fault from a press a second after the page came.
+  const pageField = field('turnstile_page_ms'), drawn = Date.now();
   reasonField.value = 'no-widget';
   // final: why there will be no token, ending the wait at once. lastError: Cloudflare's newest
   // error, while its own retry may still bring a token; the reason only if the wait runs out.
@@ -65,6 +70,7 @@ export const TURNSTILE_JS = `(() => {
         callback: (t) => { token = t; final = ''; lastError = ''; interactive = false; quiet(false); wake(); },
         'expired-callback': () => { token = ''; },
         'before-interactive-callback': () => { interactive = true; quiet(true); },
+        'unsupported-callback': () => { token = ''; final = 'unsupported'; wake(); },
         'error-callback': (code) => {
           token = '';
           const clean = String(code || '').replace(/[^a-z0-9]/gi, '').slice(0, 12) || 'unknown';
@@ -82,17 +88,21 @@ export const TURNSTILE_JS = `(() => {
   script.onerror = () => { final = 'script-blocked'; wake(); };
   document.head.appendChild(script);
   let sending = false, waiting = false;
+  // Back to this page from the browser's cache, the form is pressable again (its token may be spent:
+  // the widget refreshes an expired one on its own, and the server judges what comes).
+  if (window.addEventListener) window.addEventListener('pageshow', (e) => { if (e.persisted) { sending = false; waiting = false; } });
   form.addEventListener('submit', (event) => {
-    if (sending) return;
+    // A press while the first waits for its token, or after it was sent, posts nothing more: one
+    // press, one post. (form.submit() fires no submit event, so this only stops a second press.)
     event.preventDefault();
-    // A second press while the first waits for its token starts no second wait: one press, one post.
-    if (waiting) return;
+    if (sending || waiting) return;
     waiting = true;
     const started = Date.now();
     const send = (timedOut) => {
       sending = true;
       tokenField.value = token;
       waitField.value = String(Date.now() - started);
+      if (pageField) pageField.value = String(Date.now() - drawn);
       reasonField.value = token ? '' : final || (timedOut
         ? lastError || (interactive ? 'interactive-timeout' : loaded ? 'solving-timeout' : 'loading-timeout')
         : 'no-widget');

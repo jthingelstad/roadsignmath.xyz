@@ -149,7 +149,10 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   form: the widget "Road Sign Math sign-in" (managed, interaction-only; its public site key is
   `TURNSTILE_SITE_KEY`) is drawn in the form, whose `turnstile_reason` says `no-script` until its
   script runs; the script waits for the token on submit (five seconds, two minutes on a visible
-  checkbox) and posts the token, `turnstile_wait_ms` and, without one, why. A Cloudflare error
+  checkbox) and posts the token, `turnstile_wait_ms`, how long the page was open at the press
+  (`turnstile_page_ms`) and, without one, why (`unsupported` at once when Cloudflare says the browser
+  can't run it). One press is one post: a second press, waiting or after the post, is stopped (Back
+  from the browser's cache makes it pressable again). A Cloudflare error
   inside that wait is not the end: the widget retries on its own (`RETRY_INTERVAL_MS`, under the
   five seconds) and the form posts without a token, the last error as its reason, only when the wait
   runs out; a script that didn't load or came empty, and the codes Cloudflare never retries
@@ -158,8 +161,8 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   (`widgetHostnames`, from the configured origins) or for another front's action (`signin-site`,
   `signin-quiz`) as a `fail` (`hostname-mismatch`, `action-mismatch`), and logs one line per new form posted, `event: turnstile`
   with `result` (`pass`, `fail`, `missing`, `error`, `unconfigured`, `off`), `mode`, `allowed`,
-  `front`, `codes`, Cloudflare's `hostname` and `action`, and the page's `client_reason` and
-  `client_wait_ms` (its word, never trusted); never the token or the address. Modes,
+  `front`, `codes`, Cloudflare's `hostname` and `action`, and the page's `client_reason`,
+  `client_wait_ms` and `client_page_ms` (its word, never trusted); never the token or the address. Modes,
   `TURNSTILE_MODE` from the stack's `TurnstileMode`: `observe` (the default: nobody refused),
   `enforce` (a missing or rejected token sends no email, is logged at the post with `allowed: false`,
   and is answered 303 to that front's `GET /signin?check=refused`, with `to` if there was one (checked
@@ -169,7 +172,11 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   any other value shows nothing, and the next post is checked, paused and limited as any other; a
   Cloudflare `error` goes ahead) and `off` (no widget). The secret is `TURNSTILE_SECRET_KEY` in the
   runtime secret; until it is there every post is `unconfigured` and goes ahead in any mode.
-  Enforcing is the owner's call, made from the observe numbers on the product dashboard. "Send
+  Enforcing is the owner's call, made from the observe numbers on the product dashboard. Enforce
+  ran from 2026-11-28 18:58 to 2026-12-02 09:00 Central and refused all 26 sign-in posts in that
+  time: no form has ever posted a token (30 posts since the widget went in, every one `missing`, 29
+  `solving-timeout`), so it went back to observe. Enforce again only once the log holds a `pass`
+  from a real sign-in. "Send
   the email again" is neither checked nor paused. `/privacy` names Turnstile. The app's
   `POST /auth/start` is unchanged. A try at the
   code is counted before the code is compared, in one conditional write, so five is the most a

@@ -774,6 +774,7 @@ const TurnstileSlot: FC<{ here: Here; siteKey: string }> = ({ here, siteKey }) =
     <input type="hidden" name="turnstile_token" value="" />
     <input type="hidden" name="turnstile_reason" value="no-script" />
     <input type="hidden" name="turnstile_wait_ms" value="" />
+    <input type="hidden" name="turnstile_page_ms" value="" />
     <div class="ts-slot" data-sitekey={siteKey} data-action={turnstileAction(onSite(here) ? 'site' : 'quiz')} />
   </>
 );

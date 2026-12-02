@@ -25,7 +25,7 @@
 // `action-mismatch` among its codes. Enforce refuses it like any rejected token.
 //
 // One line per checked post (`event: 'turnstile'`), never the token or the address. The page's
-// `client_reason` and `client_wait_ms` are its own word: logged, never trusted.
+// `client_reason`, `client_wait_ms` and `client_page_ms` are its own word: logged, never trusted.
 
 /** Widget "Road Sign Math sign-in" (managed; roadsignmath.xyz, www and quiz). Public: every sign-in page shows it. */
 export const TURNSTILE_SITE_KEY = '0x4AAAAAAGXFwwVmY7mALKs3';
@@ -131,18 +131,28 @@ export function turnstileToken(field: (key: string) => string): string {
   return (field('turnstile_token') || field('cf-turnstile-response')).trim().slice(0, 2048);
 }
 
+/** What the page says about its own token, as the log line carries it. */
+export type TurnstileClient = { client_reason?: string; client_wait_ms?: number; client_page_ms?: number };
+
 /**
  * What the page says about its own token: why it has none (`turnstile_reason`: `no-script` is the
- * form's own value, which the script replaces) and how long it waited (`turnstile_wait_ms`).
+ * form's own value, which the script replaces), how long it waited after the press
+ * (`turnstile_wait_ms`) and how long the page had been open at the press (`turnstile_page_ms`), so a
+ * widget that had a minute and gave nothing reads apart from a press a second after the page came.
  * Logged beside the verdict only: a bot can say anything, so a reason never lets anything through.
  */
-export function turnstileClient(field: (key: string) => string): { client_reason?: string; client_wait_ms?: number } {
+export function turnstileClient(field: (key: string) => string): TurnstileClient {
   const reason = field('turnstile_reason').trim();
-  const wait = field('turnstile_wait_ms').trim();
-  const ms = /^[0-9]{1,9}$/.test(wait) ? Math.min(Number(wait), 600_000) : undefined;
+  const ms = (key: string) => {
+    const value = field(key).trim();
+    return /^[0-9]{1,9}$/.test(value) ? Math.min(Number(value), 600_000) : undefined;
+  };
+  const wait = ms('turnstile_wait_ms');
+  const page = ms('turnstile_page_ms');
   return {
     ...(reason ? { client_reason: /^[a-z0-9:-]{1,40}$/.test(reason) ? reason : 'other' } : {}),
-    ...(ms !== undefined ? { client_wait_ms: ms } : {})
+    ...(wait !== undefined ? { client_wait_ms: wait } : {}),
+    ...(page !== undefined ? { client_page_ms: page } : {})
   };
 }
 
@@ -244,7 +254,7 @@ export async function checkTurnstile(input: {
 export function turnstileLine(
   verdict: TurnstileVerdict,
   front: 'site' | 'quiz',
-  client: { client_reason?: string; client_wait_ms?: number }
+  client: TurnstileClient
 ): Record<string, string | number | boolean> {
   return {
     event: 'turnstile',
