@@ -811,6 +811,32 @@ test('a retryable error after a token starts the clock again, so a retry that st
   assert.equal(page.button.disabled, false, 'a late token still frees it');
 });
 
+test('retryable errors that keep coming do not push the end away: the first clock still runs out', () => {
+  for (const hold of [true, false]) {
+    const page = pageScript({ hold });
+    page.load();
+    // Cloudflare retries every RETRY_INTERVAL_MS, and each retry fails again.
+    for (let waited = 0; waited < GIVE_UP_MS + RETRY_INTERVAL_MS; waited += RETRY_INTERVAL_MS) {
+      page.options()['error-callback']('600010');
+      page.wait(RETRY_INTERVAL_MS);
+    }
+    assert.equal(page.note.textContent, hold ? STUCK : STUCK + STILL, 'said after one wait');
+    assert.equal(page.button.disabled, hold, 'held in enforce, free in observe');
+  }
+});
+
+test('a retryable error soon after a token gets a whole wait, not the rest of the first one', () => {
+  const page = pageScript({ hold: true });
+  page.load();
+  page.wait(GIVE_UP_MS - 1000);
+  page.options().callback('a-token');
+  page.options()['error-callback']('600010');
+  page.wait(2000);
+  assert.equal(page.note.textContent, CHECKING, 'the first clock stopped with the token');
+  page.wait(GIVE_UP_MS);
+  assert.equal(page.note.textContent, STUCK);
+});
+
 test('a checkbox that shows after the clock gave up is asked for, not called a failure', () => {
   const page = pageScript({ hold: true });
   page.load();
