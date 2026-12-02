@@ -138,8 +138,10 @@ export const TURNSTILE_JS = `(() => {
         'response-field': false,
         callback: (t) => { token = t; final = ''; lastError = ''; interactive = false; show(); },
         'expired-callback': () => { token = ''; show(); arm(); },
-        'before-interactive-callback': () => { interactive = true; show(); },
-        'after-interactive-callback': () => { interactive = false; show(); },
+        // A checkbox that shows after the clock gave up means the check can go on: the hint
+        // follows the widget, and the clock runs again for whatever comes after the checkbox.
+        'before-interactive-callback': () => { interactive = true; final = ''; show(); arm(); },
+        'after-interactive-callback': () => { interactive = false; show(); if (!token) arm(); },
         'unsupported-callback': () => stop('unsupported'),
         'error-callback': (code) => {
           token = '';
@@ -148,6 +150,8 @@ export const TURNSTILE_JS = `(() => {
           interactive = false;
           if (finalCodes.indexOf(clean) !== -1) final = lastError;
           show();
+          // The clock stopped when the token came: a retry that stalls must still be said.
+          if (!final) arm();
           return false;
         }
       });
