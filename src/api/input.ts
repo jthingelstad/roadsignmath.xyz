@@ -1,5 +1,6 @@
 // Checks shared by every route that takes words or counts tries.
 
+import { parseBody, type ParseBodyOptions } from 'hono/utils/body';
 import type { Store } from '../store/store.ts';
 import { fail } from './errors.ts';
 
@@ -84,4 +85,21 @@ export async function bodyUpTo(request: Request, max: number): Promise<ArrayBuff
     at += chunk.byteLength;
   }
   return bytes.buffer;
+}
+
+/**
+ * A form (multipart or urlencoded) of at most `max` bytes, or undefined when it is bigger. The
+ * body is read through `bodyUpTo`, so a form sent with no Content-Length, which a guard on that
+ * header alone would wave through, is still never held past `max`.
+ */
+export async function formUpTo(
+  request: Request,
+  max: number,
+  options?: Partial<ParseBodyOptions>
+): Promise<Record<string, string | File | (string | File)[]> | undefined> {
+  if (Number(request.headers.get('content-length')) > max) return undefined;
+  const bytes = await bodyUpTo(request, max);
+  if (bytes.byteLength > max) return undefined;
+  const copy = new Request(request.url, { method: 'POST', headers: request.headers, body: bytes });
+  return (await parseBody(copy, options)) as Record<string, string | File | (string | File)[]>;
 }

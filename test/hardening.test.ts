@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createApp } from '../src/api/app.ts';
 import { LIMITS } from '../src/api/contract.ts';
-import { bodyUpTo, text } from '../src/api/input.ts';
+import { bodyUpTo, formUpTo, text } from '../src/api/input.ts';
 import { LIMITS as SIGN_IN, SESSION_IDLE, SESSION_TOUCH } from '../src/auth/auth.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
 import { MemoryPhotoStore } from '../src/photos.ts';
@@ -315,6 +315,35 @@ test('a body with no length is read only until it passes the limit', async () =>
   );
   assert.ok(read.byteLength > 1_000_000 && read.byteLength <= 1_000_000 + 64 * 1024, String(read.byteLength));
   assert.ok(huge.sent.bytes < 2_000_000, `pulled ${huge.sent.bytes}`);
+});
+
+test('a form with no Content-Length past the limit is refused unread, and a small one is parsed', async () => {
+  // The website's and Quiz's photo forms: a guard on the header alone let a chunked body through.
+  const type = { 'Content-Type': 'multipart/form-data; boundary=x' };
+  const { body, sent } = stream(4_000_000);
+  const huge = new Request('https://x.test/post', {
+    method: 'POST',
+    headers: type,
+    body,
+    duplex: 'half'
+  } as RequestInit);
+  assert.equal(await formUpTo(huge, 1_000_000), undefined);
+  assert.ok(sent.bytes < 2_000_000, `pulled ${sent.bytes}`);
+  const claimed = new Request('https://x.test/post', {
+    method: 'POST',
+    headers: { ...type, 'Content-Length': '4000000' },
+    body: 'x'
+  });
+  assert.equal(await formUpTo(claimed, 1_000_000), undefined);
+
+  const form = new FormData();
+  form.set('go', 'math');
+  form.append('photo', new File(['abc'], 'a.jpg', { type: 'image/jpeg' }));
+  const small = await formUpTo(new Request('https://x.test/post', { method: 'POST', body: form }), 1_000_000, {
+    all: true
+  });
+  assert.equal(small?.go, 'math');
+  assert.ok(small?.photo instanceof File && small.photo.size === 3);
 });
 
 test('an upload or profile photo with no Content-Length past the limit is refused unread', async () => {

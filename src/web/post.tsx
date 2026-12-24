@@ -23,6 +23,7 @@ import type { Context, Hono } from 'hono';
 import type { Child, FC, PropsWithChildren } from 'hono/jsx';
 import type { ApiOptions } from '../api/app.ts';
 import { LIMITS } from '../api/contract.ts';
+import { formUpTo } from '../api/input.ts';
 import { ApiError } from '../api/errors.ts';
 import { isPublic, photoUrl, signPath, visibleTo } from '../api/views.ts';
 import { normalizeNumber } from '../domain/equation.ts';
@@ -333,13 +334,14 @@ export function mountPost(app: Hono, { options, jar, page, quiz }: PostFront): v
     const who = await poster(c);
     if (who instanceof Response) return who;
     const wantsJson = (c.req.header('accept') ?? '').includes('application/json');
-    const length = Number(c.req.header('content-length') ?? 0);
-    if (length > MOST_BYTES) {
+    // Read only as far as the limit, whatever Content-Length says or doesn't.
+    const form = await formUpTo(c.req.raw, MOST_BYTES, { all: true });
+    if (!form) {
       const message = `A photo can be at most ${LIMITS.photoBytes / 1024 / 1024} MB.`;
       if (wantsJson) return c.json({ error: { message } }, 413);
       return page(c, <Message title="That was too big" message={message} quiz={quiz} />, 413);
     }
-    const body = (await c.req.parseBody({ all: true })) as Body;
+    const body = form as Body;
     const d = readDraft(body);
     const step = typeof body.go === 'string' ? body.go : 'math';
     const file = [body.photo].flat().find((f): f is File => typeof f === 'object' && f !== null && f.size > 0);
