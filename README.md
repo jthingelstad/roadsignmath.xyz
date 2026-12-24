@@ -57,7 +57,7 @@ Node 24.
 ```sh
 npm ci
 npm run seed -- --export <micro.blog export> --to local   # the 16 launch signs, into .data/
-npm run dev      # http://localhost:8787/api/v1; sign-in emails land in .data/mail/ (.txt and .html)
+npm run dev      # http://localhost:8787/api/v1, on this machine only (HOST=0.0.0.0 opens it); sign-in emails land in .data/mail/ (.txt and .html)
                  # posts aren't moderated unless ANTHROPIC_API_KEY is set; hearts are off
 npm run verify   # format, lint, types and tests
 ```

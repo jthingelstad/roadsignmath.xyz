@@ -6,6 +6,10 @@
 // Tinylytics, so counts are null) and app views are dropped. Nothing else leaves the machine,
 // and sign-ins and posts last only as long as the process. Quiz answers on the next port
 // (http://localhost:8788), open whatever `QUIZ_OPEN` says, from the same store.
+//
+// Both ports listen on this machine only (127.0.0.1): sign-in here is open and unlimited, so
+// the rest of the network has no business reaching it. `HOST=0.0.0.0 npm run dev` opens them
+// up, for a phone on the same network.
 
 import { readFile } from 'node:fs/promises';
 import { serve } from '@hono/node-server';
@@ -19,6 +23,7 @@ import { SIGN_IN_PAUSE } from './quiz/pause.ts';
 import { MemoryStore } from './store/memory.ts';
 
 const port = Number(process.env.PORT ?? 8787);
+const hostname = process.env.HOST?.trim() || '127.0.0.1';
 const site = `http://localhost:${port}`;
 const quizPort = port + 1;
 const quiz = `http://localhost:${quizPort}`;
@@ -64,12 +69,13 @@ serve(
       headers.set(FRONT_HEADER, 'quiz');
       return app.fetch(new Request(req, { headers }));
     },
-    port: quizPort
+    port: quizPort,
+    hostname
   },
   () => console.log(`Road Sign Math Quiz on ${quiz}`)
 );
 
-serve({ fetch: app.fetch, port }, () => {
+serve({ fetch: app.fetch, port, hostname }, () => {
   const count = saved ? 'from .data/store.json' : 'empty (run the seed script to fill it)';
   console.log(`Road Sign Math on ${site}/api/v1, store ${count}, ${key ? 'Claude' : 'no'} moderation`);
 });
