@@ -367,7 +367,10 @@ export function mountPost(app: Hono, { options, jar, page, quiz }: PostFront): v
     }
 
     if (step.startsWith('drop:')) {
+      const first = d.photos[0];
       d.photos = d.photos.filter((p) => p !== step.slice(5));
+      // The numbers' marks are places on the first photo, so they go with it.
+      if (d.photos[0] !== first) for (const n of d.numbers) n.box = '';
       return details(c, who, d, { said: 'Photo removed.' });
     }
     if (step === 'more') {
