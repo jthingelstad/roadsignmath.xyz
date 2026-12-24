@@ -83,16 +83,14 @@ function handleOf(people: People, playerId: string | undefined): string | null {
   return (playerId && people.get(playerId)?.handle) || null;
 }
 
-/** A sign as the feed, the map sheet and a player's grid show it, to a reader who blocked `blocked`. */
-export function signSummary(
-  urls: Urls,
-  people: People,
-  sign: Sign,
-  blocked: ReadonlySet<string> = new Set(),
-  hearts: HeartView = {}
-) {
+/**
+ * A sign as the feed, the map sheet and a player's grid show it. `ways` are the ones this reader
+ * sees, oldest first, for a reader who may not see them all: the first way and the count are then
+ * those. Without it they are the sign's own.
+ */
+export function signSummary(urls: Urls, people: People, sign: Sign, ways?: Way[], hearts: HeartView = {}) {
   const url = isPublic(sign) ? photoUrl : heldPhotoUrl;
-  const first = sign.firstWay && !blocked.has(sign.firstWay.playerId) ? sign.firstWay : undefined;
+  const first = ways ? ways[0] : sign.firstWay;
   return {
     id: sign.id,
     slug: sign.slug,
@@ -129,7 +127,7 @@ export function signSummary(
       role: f.role
     })),
     first_way: first ? { text: first.text, tex: texOf(first.text) ?? null, value: first.value } : null,
-    way_count: sign.wayCount,
+    way_count: ways ? ways.length : sign.wayCount,
     ...heartsOf(hearts, sign),
     visibility: sign.visibility,
     moderation_note: sign.visibility === 'shown' ? null : (sign.moderation?.note ?? null)
@@ -171,11 +169,8 @@ export function signDetail(
   coFinds: CoFind[] = [],
   blocked: ReadonlySet<string> = new Set()
 ) {
-  const first = ways[0];
   return {
-    ...signSummary(urls, people, sign, undefined, hearts),
-    first_way: first ? { text: first.text, tex: texOf(first.text) ?? null, value: first.value } : null,
-    way_count: ways.length,
+    ...signSummary(urls, people, sign, ways, hearts),
     ways: ways.map((w) => wayView(people, w, coFinds, blocked))
   };
 }

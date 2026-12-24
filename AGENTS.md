@@ -343,8 +343,12 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   stays its first finder's, and the solver is added to its `also_found_by`, once. Co-finds earn no
   badges. A reordering of a way there earns nothing (Jamie, 2026-11-11: no credit and no "also
   found by"), so it is the same 409 `REORDERED` as a way; your own way again is a 409 (`YOURS`, no
-  full stop). Both count toward
-  `LIMITS.waysADay`. `via` records `app` or `quiz`. Every way (`GET /signs/{id}` and the sign page)
+  full stop). Both count toward `LIMITS.waysADay`. A co-find on a way by a player the solver
+  blocked answers with `by: null`, and Quiz's found page says "That works! Someone found this way
+  before you.", naming no one. "First" is decided from every way, seen or not (`OnSign.first`),
+  and the API's lists give the first way and `way_count` this reader sees, as the sign's page does
+  (Jamie, 2026-12-24). `via` records `app` or `quiz`. Every way (`GET /signs/{id}` and the sign
+  page)
   carries `also_found_by`, oldest first, less blocked players and players with no name. A co-find
   goes with its way and its sign. `POST /signs/{id}/ways` is unchanged for the App Store app.
 - **Activity** (`src/activity.ts`): `GET /me/activity`, signed in, is what's new on your signs
