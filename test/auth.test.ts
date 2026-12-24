@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/api/app.ts';
 import { LIMITS as CONTRACT_LIMITS } from '../src/api/contract.ts';
-import { LIMITS, MAX_CODE_ATTEMPTS, network, sameBrowser } from '../src/auth/auth.ts';
+import { LIMITS, LOGIN_TTL, limitAddress, MAX_CODE_ATTEMPTS, network, sameBrowser } from '../src/auth/auth.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
 import { MemoryPhotoStore } from '../src/photos.ts';
 import { MemoryStore } from '../src/store/memory.ts';
@@ -169,14 +169,75 @@ test('a sign-in ends after 15 minutes', async () => {
   assert.match(body.error.message, /ended/);
 });
 
+test('the limits are the one sign-in standard Jamie approved', () => {
+  assert.equal(LOGIN_TTL, 900);
+  assert.equal(MAX_CODE_ATTEMPTS, 5);
+  assert.deepEqual(LIMITS, {
+    place: 5,
+    address: 20,
+    network: 20,
+    newAddresses: 200,
+    wrongPerPlace: 20,
+    wrongPerAddress: 100
+  });
+});
+
+test('a +tag, and dots at Gmail, are the same inbox', () => {
+  assert.equal(limitAddress('ada+a@example.com'), 'ada@example.com');
+  assert.equal(limitAddress('a.da@example.com'), 'a.da@example.com');
+  assert.equal(limitAddress('a.d.a+x@googlemail.com'), 'ada@gmail.com');
+});
+
+test('twenty wrong codes a day from one network stop there; another network still signs in', async () => {
+  const t = setup();
+  const start = async (ip: string) => {
+    t.setIp(ip);
+    await t.call('POST', '/auth/start', { email: 'guessed@example.com' });
+    const { loginId, code } = t.lastMail();
+    return { loginId, code, wrong: code === '000000' ? '111111' : '000000' };
+  };
+  const verify = (loginId: string, code: string) => t.call('POST', '/auth/verify', { login_id: loginId, code });
+  for (let round = 0; round < LIMITS.wrongPerPlace / MAX_CODE_ATTEMPTS; round++) {
+    const { loginId, wrong } = await start('192.0.2.7');
+    for (let i = 0; i < MAX_CODE_ATTEMPTS; i++) assert.equal((await verify(loginId, wrong)).res.status, 401);
+  }
+  const there = await start('192.0.2.7');
+  const over = await verify(there.loginId, there.code);
+  assert.equal(over.res.status, 429, 'the right code is refused too');
+  assert.match(over.body.error.message, /Too many wrong codes today/);
+  const home = await start('203.0.113.9');
+  assert.equal((await verify(home.loginId, home.code)).res.status, 200);
+});
+
+test('a hundred wrong codes a day for one address stop codes from every network', async () => {
+  const t = setup();
+  t.setIp('203.0.113.9');
+  await t.call('POST', '/auth/start', { email: 'guessed@example.com' });
+  const { loginId, code } = t.lastMail();
+  const { emailHash, nowSeconds } = await import('../src/store/store.ts');
+  for (let i = 0; i < LIMITS.wrongPerAddress; i++) {
+    await t.store.bump(`wrong:${emailHash('guessed@example.com')}`, 86400, nowSeconds());
+  }
+  assert.equal((await t.call('POST', '/auth/verify', { login_id: loginId, code })).res.status, 429);
+});
+
 test('sign-in emails are limited per address and per network', async () => {
   const t = setup();
-  for (let i = 0; i < LIMITS.address; i++) {
+  for (let i = 0; i < LIMITS.place; i++) {
     assert.equal((await t.call('POST', '/auth/start', { email: 'busy@example.com' })).res.status, 202);
   }
   const over = await t.call('POST', '/auth/start', { email: 'busy@example.com' });
   assert.equal(over.res.status, 429);
   assert.equal(over.body.error.code, 'rate_limited');
+  // From elsewhere the address has five more, up to twenty in all.
+  for (let net = 1; net < LIMITS.address / LIMITS.place; net++) {
+    t.setIp(`198.51.100.${net}`);
+    for (let i = 0; i < LIMITS.place; i++) {
+      assert.equal((await t.call('POST', '/auth/start', { email: 'busy@example.com' })).res.status, 202);
+    }
+  }
+  t.setIp('198.51.100.99');
+  assert.equal((await t.call('POST', '/auth/start', { email: 'busy@example.com' })).res.status, 429);
 
   const n = setup();
   n.setIp('2001:db8:1:2:aaaa::1');

@@ -108,21 +108,21 @@ test('a network over its limit uses up none of an address’s sign-in emails', a
   for (let i = 0; i < SIGN_IN.network; i++)
     await t.call('POST', '/auth/start', { body: { email: `p${i}@example.com` } });
   // The busy network asks for someone else's address, again and again.
-  for (let i = 0; i < SIGN_IN.address + 2; i++) {
+  for (let i = 0; i < SIGN_IN.place + 2; i++) {
     assert.equal((await t.call('POST', '/auth/start', { body: { email: 'owner@example.com' } })).res.status, 429);
   }
   // Its owner, elsewhere, still gets every one of theirs.
   t.setIp('203.0.113.9');
-  for (let i = 0; i < SIGN_IN.address; i++) {
+  for (let i = 0; i < SIGN_IN.place; i++) {
     assert.equal((await t.call('POST', '/auth/start', { body: { email: 'owner@example.com' } })).res.status, 202);
   }
   assert.equal((await t.call('POST', '/auth/start', { body: { email: 'owner@example.com' } })).res.status, 429);
 });
 
-test('sign-in emails stop at 200 an hour in all, across every network and address', async () => {
+test('sign-in emails to addresses with no player stop at 200 an hour in all; a player still gets theirs', async () => {
   const t = await setup();
-  assert.equal(SIGN_IN.total, 200);
-  for (let i = 0; i < SIGN_IN.total; i++) {
+  assert.equal(SIGN_IN.newAddresses, 200);
+  for (let i = 0; i < SIGN_IN.newAddresses; i++) {
     t.setIp(`10.0.${Math.floor(i / 100)}.${i % 100}`);
     const { res } = await t.call('POST', '/auth/start', { body: { email: `player${i}@example.com` } });
     assert.equal(res.status, 202, `email ${i}`);
@@ -131,7 +131,10 @@ test('sign-in emails stop at 200 an hour in all, across every network and addres
   const over = await t.call('POST', '/auth/start', { body: { email: 'one-more@example.com' } });
   assert.equal(over.res.status, 429);
   assert.equal(over.body.error.code, 'rate_limited');
-  assert.equal(t.mailer.sent.length, SIGN_IN.total);
+  assert.equal(t.mailer.sent.length, SIGN_IN.newAddresses);
+  // An address with a player never counts toward that, so it is never refused by it.
+  await t.store.claimEmail('known@example.com', 'PLAYER1');
+  assert.equal((await t.call('POST', '/auth/start', { body: { email: 'known@example.com' } })).res.status, 202);
 });
 
 test('a session lasts 180 days from its last use, pushed back at most once a day', async () => {

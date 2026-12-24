@@ -487,7 +487,7 @@ for (const front of ['site', 'quiz'] as const) {
       });
       assert.equal(t.mailer.sent.length, status === 303 ? 1 : 0);
       assert.equal(
-        await t.store.bump('total', 3600, Math.floor(Date.now() / 1000)),
+        await t.store.bump('new', 3600, Math.floor(Date.now() / 1000)),
         status === 303 ? 2 : 1,
         'a refusal counts no try'
       );

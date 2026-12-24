@@ -154,6 +154,8 @@ export interface Store {
    * count so far. Windows start on multiples of `seconds`.
    */
   bump(key: string, seconds: number, now: number): Promise<number>;
+  /** How many uses of `key` the window that holds `now` has. Counts nothing. */
+  count(key: string, seconds: number, now: number): Promise<number>;
 
   putUpload(upload: Upload): Promise<void>;
   /** Missing once it has expired. */

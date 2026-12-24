@@ -425,7 +425,12 @@ export function createApi(options: ApiOptions): Hono {
 
     async finishSignIn(c) {
       const body = await jsonBody(c);
-      const done = await finishSignIn(store, { loginId: body.login_id, code: body.code, token: body.token }, 'app');
+      const done = await finishSignIn(
+        store,
+        { loginId: body.login_id, code: body.code, token: body.token },
+        'app',
+        clientIp(c)
+      );
       // A new player joins the newsletter (Jamie, 2026-11-07), tagged `app`. Never in the way.
       await newsletterAtSignIn({ store, newsletter: options.newsletter }, done, 'app');
       // Read as the player just signed in, not the anonymous request: their blocks and held signs.

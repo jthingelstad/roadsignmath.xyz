@@ -291,6 +291,10 @@ export class MemoryStore implements Store {
     return count;
   }
 
+  async count(key: string, seconds: number, now: number): Promise<number> {
+    return this.counters.get(`${key}@${now - (now % seconds)}`) ?? 0;
+  }
+
   async putUpload(upload: Upload): Promise<void> {
     this.uploads.set(`${upload.playerId}/${upload.photoId}`, copy(upload));
   }
