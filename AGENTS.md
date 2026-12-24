@@ -203,7 +203,8 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   keeps its hash on the sign-in's row (`markHash`). `finishSignIn` refuses a marked sign-in to any
   request without that mark (`OTHER_BROWSER`, a 401 through the API), by the link and by the code,
   before a try is counted and without using the sign-in up, so a forwarded or stolen link or code
-  signs nobody else in. The link's page says so before its button is drawn. The edge forwards the
+  signs nobody else in. The link's page says so before its button is drawn, and in another browser the code page shows
+  nothing of the sign-in (no address, no carried math) and "Send the email again" sends nothing. The edge forwards the
   cookie where it forwards the session's (`QuizCachePolicy`). The app's sign-ins (`POST
   /auth/start`) carry no mark and finish as before, in the app or by its code. `/privacy` names the
   cookie. `PATCH /me` writes only what differs from what is
