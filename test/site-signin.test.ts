@@ -660,6 +660,7 @@ test('open, “Send the email again” and Quiz keep to the asking browser too',
   const elsewhere = await t.request(path, { front: 'quiz', elsewhere: true });
   assert.equal(elsewhere.res.status, 400);
   assert.ok(plain(elsewhere.html).includes('This sign-in was started in another browser.'));
+  assert.ok(!/tinylytics/.test(elsewhere.html), 'no counter on a page whose address carries the token');
   const here = await t.request(path, { front: 'quiz' });
   assert.equal(here.res.status, 200);
   assert.ok(here.html.includes('name="token"'));
