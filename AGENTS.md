@@ -195,7 +195,18 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   the email again" is neither checked nor paused. `/privacy` names Turnstile. The app's
   `POST /auth/start` is unchanged. A try at the
   code is counted before the code is compared, in one conditional write, so five is the most a
-  login ever gets however the guesses arrive. `PATCH /me` writes only what differs from what is
+  login ever gets however the guesses arrive. **A sign-in the website or Quiz starts is finished
+  only in the browser that asked** (Jamie, 2026-12-24: "Approved: tie a Road Sign Math sign-in link
+  to the browser that asked for it"): `POST /signin` sets `rsm_signin` (`markSignIn` in
+  `src/quiz/session.ts`: a random mark, HttpOnly, Secure, for that front's host and `/signin` only,
+  15 minutes; a browser that has one keeps it, so "Send the email again" finishes there too) and
+  keeps its hash on the sign-in's row (`markHash`). `finishSignIn` refuses a marked sign-in to any
+  request without that mark (`OTHER_BROWSER`, a 401 through the API), by the link and by the code,
+  before a try is counted and without using the sign-in up, so a forwarded or stolen link or code
+  signs nobody else in. The link's page says so before its button is drawn. The edge forwards the
+  cookie where it forwards the session's (`QuizCachePolicy`). The app's sign-ins (`POST
+  /auth/start`) carry no mark and finish as before, in the app or by its code. `/privacy` names the
+  cookie. `PATCH /me` writes only what differs from what is
   kept (a write clears the edge) and takes `LIMITS.profileEditsADay` changes a day, counted before the
   moderator looks. Besides name and bio it takes `website` (`readWebsite` in `src/auth/account.ts`:
   http or https only, a bare host gets https, kept as the URL's `href` with an IDN host in punycode;

@@ -1020,9 +1020,10 @@ export function createSite({
           <p>
             <a href="https://quiz.roadsignmath.xyz">Quiz</a> is the game in your web browser: you find the math in signs
             other players posted. It uses the same account as the app, signed in with the same email. To keep you signed
-            in it sets one cookie, which holds your sign-in and nothing else, and goes when you sign out. The ways you
-            find there are public like any others, and Delete my account, in the app or on your profile in Quiz, removes
-            them too. Tinylytics counts Quiz’s pages apart from this website’s.
+            in it sets one cookie, which holds your sign-in and nothing else, and goes when you sign out. While you sign
+            in, another notes which browser asked, so the email’s link and code work only there; it lasts 15 minutes.
+            The ways you find there are public like any others, and Delete my account, in the app or on your profile in
+            Quiz, removes them too. Tinylytics counts Quiz’s pages apart from this website’s.
           </p>
           {webPosting && (
             <>
@@ -1031,7 +1032,8 @@ export function createSite({
                 You can sign in here too, with the same account and email as the app and Quiz. Signing in here or in
                 Quiz signs you in on both. One cookie holds your sign-in and nothing else. A second holds only what the
                 top of the page shows for you (your picture or first letter, and its colour). Both go when you sign out.
-                Delete my account is on your page here as well.
+                While you sign in, one more notes which browser asked, so the email’s link and code work only there; it
+                lasts 15 minutes. Delete my account is on your page here as well.
               </p>
               <p>
                 When you post a sign here, your browser reads the photo’s location and the day it was taken, to fill in

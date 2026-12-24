@@ -21,7 +21,8 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { ApiError } from '../api/errors.ts';
-import { SESSION_IDLE, viewerFor, type Viewer } from '../auth/auth.ts';
+import { randomBytes } from 'node:crypto';
+import { LOGIN_TTL, SESSION_IDLE, viewerFor, type Viewer } from '../auth/auth.ts';
 import type { Player } from '../domain/types.ts';
 import { nowSeconds, type Store } from '../store/store.ts';
 
@@ -34,10 +35,29 @@ export const SESSION_COOKIE = 'rsm_session';
  * forwards it on the signed-in paths and to Quiz (infra/template.yaml).
  */
 export const SIGNIN_COOKIE = 'rsm_signin';
+const MARK = /^[A-Za-z0-9_-]{43}$/;
 /** The marker the site's pages read for the header's face. Holds no secret; scripts may read it. */
 export const MARKER_COOKIE = 'rsm_me';
 
 const OPTIONS = { path: '/', httpOnly: true, secure: true, sameSite: 'Lax' } as const;
+
+/** The mark this browser carries from asking for a sign-in, if it has one. */
+export function signInMark(c: Context): string | undefined {
+  const mark = getCookie(c, SIGNIN_COOKIE);
+  return mark && MARK.test(mark) ? mark : undefined;
+}
+
+/**
+ * Marks the browser that asks for a sign-in and answers with the mark, whose hash goes on the
+ * sign-in's row. A random value that says nothing about anyone, HttpOnly, for this front's host
+ * and its sign-in pages only, for as long as a sign-in lasts. A browser that has one keeps it, so
+ * "Send the email again" and a second sign-in begun beside the first all finish here.
+ */
+export function markSignIn(c: Context): string {
+  const mark = signInMark(c) ?? randomBytes(32).toString('base64url');
+  setCookie(c, SIGNIN_COOKIE, mark, { ...OPTIONS, path: '/signin', maxAge: LOGIN_TTL });
+  return mark;
+}
 
 /**
  * Which cookies a front writes: `shared` while the site's sign-in is open, and the domain the

@@ -27,6 +27,7 @@ import {
 } from '../src/web/post-script.ts';
 import { ada, ben, sign } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 const SITE = 'https://example.test';
 const QUIZ = 'https://quiz.example.test';
@@ -70,6 +71,7 @@ async function setup(open: boolean | undefined) {
   // Seven Twelve, 7 + 12 = 19, at 44.98, -93.27.
   await store.putSign(sign({ id: S1, title: 'Seven Twelve' }));
 
+  const browser = browserMark();
   const request = async (
     path: string,
     init: {
@@ -83,6 +85,7 @@ async function setup(open: boolean | undefined) {
     const headers: Record<string, string> = {};
     const cookie = init.cookie ?? (init.as ? `rsm_session=${tokens[init.as]}` : undefined);
     if (cookie) headers.cookie = cookie;
+    browser.send(headers);
     if (init.json) headers.accept = 'application/json';
     let body: string | FormData | undefined;
     if (init.form instanceof FormData) body = init.form;
@@ -94,6 +97,7 @@ async function setup(open: boolean | undefined) {
     }
     if (body !== undefined && init.origin !== null) headers.origin = init.origin ?? SITE;
     const res = await app.request(path, { method: body !== undefined ? 'POST' : 'GET', headers, body });
+    browser.keep(res);
     const type = res.headers.get('content-type') ?? '';
     const text = type.startsWith('image/') ? '' : await res.text();
     return { res, html: text, location: res.headers.get('location'), cookies: res.headers.getSetCookie() };

@@ -14,7 +14,7 @@ import { LIMITS } from '../api/contract.ts';
 import { ApiError, STATUS, fail } from '../api/errors.ts';
 import { formUpTo } from '../api/input.ts';
 import { newsletterAtSignIn, removeAvatar, removePlayer, setAvatar, updateMe } from '../auth/account.ts';
-import { finishSignIn, signOut, startSignIn, type Viewer } from '../auth/auth.ts';
+import { OTHER_BROWSER, finishSignIn, sameBrowser, signOut, startSignIn, type Viewer } from '../auth/auth.ts';
 import {
   checkTurnstile,
   turnstileAction,
@@ -41,7 +41,7 @@ import {
   type ProfileTrouble
 } from './pages.tsx';
 import { formStamp, tooQuick } from './pause.ts';
-import { forget, freshMarker, remember, sessionViewer, type Jar } from './session.ts';
+import { forget, freshMarker, markSignIn, remember, sessionViewer, signInMark, type Jar } from './session.ts';
 
 export type Status = 200 | 400 | 403 | 404 | 409 | 413 | 422 | 429 | 503;
 
@@ -91,13 +91,15 @@ export const sentence = (message: string) =>
 const CODE_TROUBLE = {
   tries: 'Too many tries. Sign in again for a new code.',
   format: 'Type the 6-digit code from the email.',
-  wrong: 'That code didn’t work. Check the newest email, or send it again.'
+  wrong: 'That code didn’t work. Check the newest email, or send it again.',
+  browser: 'This sign-in was started in another browser. Type the code there, or sign in again here.'
 } as const;
 
 /** What the code page says after a send: another email went, or what went wrong with a code. */
 type CodeSaid = 'sent' | keyof typeof CODE_TROUBLE;
 
 function codeTrouble(err: ApiError): CodeSaid {
+  if (err.message === OTHER_BROWSER) return 'browser';
   if (err.code === 'rate_limited') return 'tries';
   if (err.code === 'bad_request') return 'format';
   return 'wrong';
@@ -154,6 +156,24 @@ export function mountAccount(app: Hono, front: AccountFront): void {
 
   // ---- Signing in
 
+  /** Whether the sign-in was started in another browser than this one (src/quiz/session.ts). */
+  const elsewhere = async (c: Context, loginId: string) => {
+    const login = await store.getLogin(loginId);
+    return !!login && !sameBrowser(login, signInMark(c));
+  };
+  /** What the email's link says in a browser that didn't ask for it. Nothing is used up. */
+  const otherBrowser = (c: Context) =>
+    page(
+      c,
+      <MessagePage
+        here={here}
+        title="Open this where you started"
+        message="This sign-in was started in another browser. Open the link there, or type the email’s code there. Or sign in again here, in this browser."
+        action={here.front === 'site' ? { href: paths.signin, label: 'Sign in again' } : undefined}
+      />,
+      400
+    );
+
   /** The sign-in page, or for Quiz (whose email's link lands on `/signin`) the link's page. */
   app.get(paths.signin, async (c, next) => {
     const loginId = c.req.query('l');
@@ -162,6 +182,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     if (loginId && token) {
       // The site's `/signin` with a link's token is the iPhone app's (src/web/site.tsx), unchanged.
       if (paths.link !== paths.signin && here.front === 'site') return next();
+      if (await elsewhere(c, loginId)) return otherBrowser(c);
       return page(c, <LinkPage here={here} loginId={loginId} token={token} to={to} />);
     }
     if (await viewerOf(c)) return go(c, onward(to));
@@ -177,6 +198,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
       // posting form or a report form it was started from.
       const to = backTo(c.req.query('to'));
       if (!loginId || !token) return go(c, withTo(paths.signin, to));
+      if (await elsewhere(c, loginId)) return otherBrowser(c);
       return page(c, <LinkPage here={here} loginId={loginId} token={token} to={to} />);
     });
   }
@@ -236,7 +258,11 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     const link = (loginId: string, token: string) =>
       `${origin}${landing}?l=${encodeURIComponent(loginId)}&t=${encodeURIComponent(token)}${to ? `&to=${encodeURIComponent(to)}` : ''}`;
     try {
-      const started = await startSignIn({ store, mailer, link, front: mailFront, carry: carried }, email, clientIp(c));
+      const started = await startSignIn(
+        { store, mailer, link, front: mailFront, carry: carried, mark: markSignIn(c) },
+        email,
+        clientIp(c)
+      );
       // The code page is a page of its own, so a refresh shows it again instead of sending another email.
       return go(c, codePath(started.loginId, to, again ? 'sent' : undefined));
     } catch (err) {
@@ -297,7 +323,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
   async function finish(c: Context, input: { loginId: string; code?: string; token?: string }, to?: string) {
     // Read before signing in uses the row up. A wrong code leaves it, math and all.
     const login = input.loginId ? await store.getLogin(input.loginId) : undefined;
-    const done = await finishSignIn(store, input, mailFront);
+    const done = await finishSignIn(store, { ...input, mark: signInMark(c) }, mailFront);
     // A new player joins the newsletter, as in the app (Jamie, 2026-11-07).
     await newsletterAtSignIn({ store, newsletter: options.newsletter }, done, mailFront);
     remember(c, jar, done.token, done.player);
@@ -324,6 +350,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
       return await finish(c, { loginId: field('login'), token: field('token') }, backTo(field('to')));
     } catch (err) {
       if (!(err instanceof ApiError) || err.code === 'internal' || err.code === 'unavailable') throw err;
+      if (err.message === OTHER_BROWSER) return otherBrowser(c);
       return page(
         c,
         <MessagePage

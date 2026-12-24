@@ -11,6 +11,7 @@ import { newsletterLease } from '../src/auth/account.ts';
 import { addPlayer } from '../src/store/store.ts';
 import { ada } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 type Call = { url: string; init: RequestInit };
 
@@ -113,16 +114,18 @@ function setup(store = new MemoryStore(), newsletter = new MemoryNewsletter()) {
     return (await call('POST', '/auth/verify', { login_id: started.body.login_id, code })).body;
   };
   const quizSignIn = async (email: string) => {
-    const form = async (path: string, fields: Record<string, string>) =>
-      app.request(path, {
-        method: 'POST',
-        headers: {
-          'X-RSM-Front': 'quiz',
-          'content-type': 'application/x-www-form-urlencoded',
-          origin: 'https://quiz.example.test'
-        },
-        body: new URLSearchParams(fields).toString()
-      });
+    const browser = browserMark();
+    const form = async (path: string, fields: Record<string, string>) => {
+      const headers: Record<string, string> = {
+        'X-RSM-Front': 'quiz',
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://quiz.example.test'
+      };
+      browser.send(headers);
+      const res = await app.request(path, { method: 'POST', headers, body: new URLSearchParams(fields).toString() });
+      browser.keep(res);
+      return res;
+    };
     // The email page goes on to the code page, whose address names the sign-in.
     const started = await form('/signin', { email });
     const code = /code is (\d{6})/.exec(mailer.sent.at(-1)!.subject)![1];

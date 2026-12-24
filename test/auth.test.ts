@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/api/app.ts';
 import { LIMITS as CONTRACT_LIMITS } from '../src/api/contract.ts';
-import { LIMITS, MAX_CODE_ATTEMPTS, network } from '../src/auth/auth.ts';
+import { LIMITS, MAX_CODE_ATTEMPTS, network, sameBrowser } from '../src/auth/auth.ts';
 import { MemoryMailer } from '../src/mail/mailer.ts';
 import { MemoryPhotoStore } from '../src/photos.ts';
 import { MemoryStore } from '../src/store/memory.ts';
@@ -99,6 +99,16 @@ test('the link token signs in too, once', async () => {
   const { loginId, token } = t.lastMail();
   assert.equal((await t.call('POST', '/auth/verify', { login_id: loginId, token })).res.status, 200);
   assert.equal((await t.call('POST', '/auth/verify', { login_id: loginId, token })).res.status, 401);
+});
+
+test('a sign-in with no mark, as the app starts them, is finished from anywhere', async () => {
+  const t = setup();
+  const started = await t.call('POST', '/auth/start', { email: 'pat@example.com' });
+  const login = (await t.store.getLogin(started.body.login_id))!;
+  assert.equal(login.markHash, undefined);
+  assert.equal(sameBrowser(login, undefined), true);
+  assert.equal(sameBrowser({ markHash: 'a'.repeat(64) }, undefined), false);
+  assert.equal(sameBrowser({ markHash: 'a'.repeat(64) }, 'not the mark'), false);
 });
 
 test('five wrong codes end the sign-in, even if the right one comes next', async () => {

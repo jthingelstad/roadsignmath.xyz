@@ -20,6 +20,7 @@ import { addPlayer, nowSeconds } from '../src/store/store.ts';
 import { reportBackTo, signNamed } from '../src/web/report.tsx';
 import { ada, ben, sign } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 const SITE = 'https://example.test';
 const QUIZ = 'https://quiz.example.test';
@@ -82,6 +83,7 @@ async function setup(open: boolean | undefined) {
   );
   await store.putSign(sign({ id: S4, title: 'Held One', visibility: 'held', postedBy: ben.id }));
 
+  const browser = browserMark();
   const request = async (
     path: string,
     init: { form?: Record<string, string>; as?: string; cookie?: string; origin?: string | null } = {}
@@ -89,6 +91,7 @@ async function setup(open: boolean | undefined) {
     const headers: Record<string, string> = {};
     const cookie = init.cookie ?? (init.as ? `rsm_session=${tokens[init.as]}` : undefined);
     if (cookie) headers.cookie = cookie;
+    browser.send(headers);
     let body: string | undefined;
     if (init.form) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -96,6 +99,7 @@ async function setup(open: boolean | undefined) {
       if (init.origin !== null) headers.origin = init.origin ?? SITE;
     }
     const res = await app.request(path, { method: body !== undefined ? 'POST' : 'GET', headers, body });
+    browser.keep(res);
     return { res, html: await res.text(), location: res.headers.get('location'), cookies: res.headers.getSetCookie() };
   };
   const reports = () => mailer.sent.filter((m) => m.to === OWNER);
