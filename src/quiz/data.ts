@@ -6,7 +6,20 @@ import type { CoFind, Player, Sign, Way } from '../domain/types.ts';
 import { byNewest, isPublic, type People } from '../api/views.ts';
 import type { Store } from '../store/store.ts';
 
-export type OnSign = { ways: Way[]; coFinds: CoFind[] };
+/**
+ * What is on a sign. `first` is the id of the first way anyone found there, even one the player
+ * can't see (by a player they blocked), so no one else's way is ever called the first.
+ */
+export type OnSign = { ways: Way[]; coFinds: CoFind[]; first: string | undefined };
+
+const NOTHING: OnSign = { ways: [], coFinds: [], first: undefined };
+
+/** A sign's ways, oldest first, and co-finds, less the ways of the players in `blocked`. */
+export const onSign = (ways: Way[], coFinds: CoFind[], blocked: ReadonlySet<string> = new Set()): OnSign => ({
+  ways: ways.filter((w) => !blocked.has(w.playerId)),
+  coFinds,
+  first: ways[0]?.id
+});
 
 export type QuizData = {
   /** The shown signs the player sees (none posted by a player they blocked), newest first. */
@@ -34,7 +47,7 @@ export async function onSigns(store: Store, signs: Sign[]): Promise<Map<string, 
   const read = await Promise.all(
     signs.map(async (s) => {
       const [ways, coFinds] = await Promise.all([store.listWays(s.id), store.listCoFinds(s.id)]);
-      return [s.id, { ways, coFinds }] as const;
+      return [s.id, onSign(ways, coFinds)] as const;
     })
   );
   return new Map(read);
@@ -53,9 +66,9 @@ export type Solve = { kind: 'first' | 'new' | 'too'; way: Way; at: string };
 
 export function solveOf(sign: Sign, on: OnSign, playerId: string): Solve | undefined {
   const found: Solve[] = [];
-  on.ways.forEach((way, i) => {
+  on.ways.forEach((way) => {
     if (way.playerId !== playerId) return;
-    found.push({ kind: i === 0 && !credits(sign, playerId) ? 'first' : 'new', way, at: way.createdAt });
+    found.push({ kind: way.id === on.first && !credits(sign, playerId) ? 'first' : 'new', way, at: way.createdAt });
   });
   for (const c of on.coFinds) {
     if (c.playerId !== playerId) continue;
@@ -71,9 +84,8 @@ export function solvedBy(data: QuizData, on: Map<string, OnSign>, playerId: stri
     .flatMap((sign) => {
       // Shown as they see the sign: a way by a player they blocked since is left out, and a sign
       // they solved only by finding that way too with it. (It still isn't drawn for them again.)
-      const all = on.get(sign.id) ?? { ways: [], coFinds: [] };
-      const seen = { ways: all.ways.filter((w) => !data.blocked.has(w.playerId)), coFinds: all.coFinds };
-      const solve = solveOf(sign, seen, playerId);
+      const all = on.get(sign.id) ?? NOTHING;
+      const solve = solveOf(sign, onSign(all.ways, all.coFinds, data.blocked), playerId);
       return solve ? [{ sign, solve }] : [];
     })
     .sort((a, b) => b.solve.at.localeCompare(a.solve.at));
@@ -85,8 +97,7 @@ export function solvedBy(data: QuizData, on: Map<string, OnSign>, playerId: stri
  */
 export function stillToTry(data: QuizData, on: Map<string, OnSign>, playerId: string): Sign[] {
   return data.signs.filter(
-    (s) =>
-      s.numbers.length > 0 && !credits(s, playerId) && !solveOf(s, on.get(s.id) ?? { ways: [], coFinds: [] }, playerId)
+    (s) => s.numbers.length > 0 && !credits(s, playerId) && !solveOf(s, on.get(s.id) ?? NOTHING, playerId)
   );
 }
 

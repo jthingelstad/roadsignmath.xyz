@@ -507,6 +507,18 @@ test('who also found a way leaves out a player you blocked', async () => {
   assert.equal(all.body.ways[0].also_found_by.length, 1);
 });
 
+test('the same way as one by a player you blocked: found too, and the answer names no one', async () => {
+  const t = await setup();
+  const { body: posted } = await t.post({ way: undefined });
+  await t.call('POST', `/signs/${posted.id}/solve`, { as: 'cy', body: { text: '7 + 12 = 19' } });
+  await t.call('POST', '/players/cy/block', { as: 'ben' });
+  const solved = await t.call('POST', `/signs/${posted.id}/solve`, { as: 'ben', body: { text: '7 + 12 = 19' } });
+  assert.equal(solved.body.result, 'also_found');
+  assert.equal(solved.body.way.by, null);
+  assert.doesNotMatch(JSON.stringify(solved.body), /"cy"/);
+  assert.deepEqual([solved.body.first_way, solved.body.way_count], [null, 0]);
+});
+
 test('the same way solved twice at once: one way, and the other found it too', async () => {
   const t = await setup();
   const { body: posted } = await t.post({ way: undefined });
@@ -828,7 +840,15 @@ test('a blocked player’s first way is left out of the sign’s summary too', a
   assert.deepEqual(detail.body.first_way, { text: '7 + 12 = 19', tex: '7 + 12 = 19', value: '19' });
   assert.equal(detail.body.way_count, 1);
   const feed = await t.call('GET', '/signs', { as: 'ada' });
-  assert.equal(feed.body.signs[0].first_way, null);
+  assert.deepEqual(feed.body.signs[0].first_way, detail.body.first_way, 'the first way Ada can see');
+  assert.equal(feed.body.signs[0].way_count, 1, 'and only the ways Ada can see');
+  const player = await t.call('GET', '/players/ada', { as: 'ada' });
+  for (const list of ['/signs/popular', '/signs/complex', '/signs/near?lat=44&lng=-93']) {
+    for (const s of [...(await t.call('GET', list, { as: 'ada' })).body.signs, player.body.signs[0]]) {
+      assert.deepEqual([s.first_way.text, s.way_count], ['7 + 12 = 19', 1], list);
+    }
+  }
+  assert.equal((await t.call('GET', '/signs')).body.signs[0].way_count, 2, 'everyone else counts both');
   const others = await t.call('GET', '/signs', { as: 'cy' });
   assert.deepEqual(others.body.signs[0].first_way, { text: '19 − 7 = 12', tex: '19 - 7 = 12', value: '12' });
   assert.equal('player_id' in others.body.signs[0].first_way, false, 'who found it stays out');

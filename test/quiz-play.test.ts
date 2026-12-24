@@ -663,6 +663,45 @@ test('a way found too stays off the solved list once its author is blocked', asy
   assert.equal(next.location, `/signs/unsolved-junction`, 'it isn’t drawn for him again either');
 });
 
+test('someone was first in a way the player can’t see: said, never named, and never called first', async () => {
+  const t = await setup();
+  const cy: Player = { ...ben, id: '01JCCCCCCCCCCCCCCCCCCCCCCC', handle: 'cy', name: 'Cyrus' };
+  await addPlayer(t.store, cy);
+  await t.store.putBlock({ playerId: ben.id, blockedId: cy.id, createdAt: '2026-01-12T00:00:00.000Z' });
+  await t.store.putWay(
+    way(S2, { id: 'way-cy', playerId: cy.id, text: '19 − 12 = 7', createdAt: '2026-01-13T00:00:00.000Z' })
+  );
+  const read = async (path: string) => {
+    const html = plain(decoded((await t.quiz(path, { as: 'ben' })).html));
+    assert.doesNotMatch(html, /Cyrus/, path);
+    return html;
+  };
+  const page = await read('/signs/unsolved-junction');
+  assert.ok(page.includes('Someone found a way on this sign before you.'));
+  assert.doesNotMatch(page, /Nobody’s found the math yet|Tag Team/);
+
+  // The same math as theirs.
+  const same = await t.quiz('/signs/unsolved-junction/solve', { form: { text: '19 − 12 = 7' }, as: 'ben' });
+  const before = await read(same.location!);
+  assert.ok(before.includes('That works!') && before.includes('Someone found this way before you.'));
+  // Another player's link to it says nothing: it goes to the sign.
+  const others = await t.quiz('/signs/seven-twelve/found?way=way-cy', { as: 'ben' });
+  assert.equal(others.location, '/signs/seven-twelve');
+
+  // Theirs in another order: refused as any reordering is.
+  const turned = await t.quiz('/signs/unsolved-junction/solve', { form: { text: '7 = 19 − 12' }, as: 'ben' });
+  assert.equal(turned.res.status, 409);
+  assert.doesNotMatch(turned.html, /Cyrus/);
+
+  // Another way: new, but not the first.
+  const other = await t.quiz('/signs/unsolved-junction/solve', { form: { text: '7 + 12 = 19' }, as: 'ben' });
+  const found = await read(other.location!);
+  assert.ok(found.includes('Nobody had that one.') && found.includes('New way'));
+  assert.doesNotMatch(found, /You found the math|First way|first way by/);
+  assert.doesNotMatch(await read('/solved'), /First way/);
+  assert.doesNotMatch(await read('/signs/unsolved-junction/ways'), /the first way/);
+});
+
 /** Just enough DOM for the keypad: elements that keep their text, classes and listeners. */
 class FakeElement {
   dataset: Record<string, string>;

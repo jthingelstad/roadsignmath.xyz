@@ -272,6 +272,21 @@ export function createApi(options: ApiOptions): Hono {
       blocked
     );
 
+  /**
+   * How a list draws each sign for this reader. For one who blocked someone, the ways are read, so
+   * a sign's first way and its count are the ones they see, as on its page.
+   */
+  async function summaries(signs: Sign[], { people, blocked }: Data, hearts: HeartView) {
+    const seen = blocked.size
+      ? await Promise.all(
+          signs.map(async (s) =>
+            s.wayCount ? (await store.listWays(s.id)).filter((w) => !blocked.has(w.playerId)) : undefined
+          )
+        )
+      : [];
+    return signs.map((s, i) => signSummary(urls, people, s, seen[i], hearts));
+  }
+
   const handlers: Record<string, Handler> = {
     async getIndex(c, { data }) {
       const { signs, people } = await data();
@@ -291,7 +306,8 @@ export function createApi(options: ApiOptions): Hono {
     },
 
     async listSigns(c, { data, hearts }) {
-      const [{ signs, people, blocked }, h] = await Promise.all([data(), hearts()]);
+      const [loaded, h] = await Promise.all([data(), hearts()]);
+      const { signs } = loaded;
       const limit = limitParam(c);
       const raw = c.req.query('cursor');
       let start = 0;
@@ -303,13 +319,14 @@ export function createApi(options: ApiOptions): Hono {
       const page = signs.slice(start, start + limit);
       const more = start + limit < signs.length;
       return c.json({
-        signs: page.map((s) => signSummary(urls, people, s, blocked, h)),
+        signs: await summaries(page, loaded, h),
         next_cursor: more ? encodeCursor(page[page.length - 1]) : null
       });
     },
 
     async listSignsNear(c, { data, hearts }) {
-      const [{ signs, people, blocked }, h] = await Promise.all([data(), hearts()]);
+      const [loaded, h] = await Promise.all([data(), hearts()]);
+      const { signs } = loaded;
       const lat = numberParam(c, 'lat', -90, 90);
       const lng = numberParam(c, 'lng', -180, 180);
       const near = signs
@@ -317,21 +334,24 @@ export function createApi(options: ApiOptions): Hono {
         .map((s) => ({ sign: s, miles: miles(lat, lng, s.place.lat!, s.place.lng!) }))
         .sort((a, b) => a.miles - b.miles)
         .slice(0, LIMITS.nearMax);
+      const drawn = await summaries(
+        near.map((n) => n.sign),
+        loaded,
+        h
+      );
       return c.json({
-        signs: near.map((n) => ({
-          ...signSummary(urls, people, n.sign, blocked, h),
-          miles: Math.round(n.miles * 10) / 10
-        }))
+        signs: drawn.map((s, i) => ({ ...s, miles: Math.round(near[i].miles * 10) / 10 }))
       });
     },
 
     async listSignsPopular(c, { data, hearts }) {
-      const [{ signs, people, blocked }, h] = await Promise.all([data(), hearts()]);
+      const [loaded, h] = await Promise.all([data(), hearts()]);
+      const { signs } = loaded;
       // The signs come newest first, and the sort is stable, so ties (and the unhearted, at 0)
       // stay newest first. Without counts it is the newest.
       const count = (s: Sign) => h.counts?.get(heartPath(s)) ?? 0;
       const popular = [...signs].sort((a, b) => count(b) - count(a)).slice(0, LIMITS.popularMax);
-      return c.json({ signs: popular.map((s) => signSummary(urls, people, s, blocked, h)) });
+      return c.json({ signs: await summaries(popular, loaded, h) });
     },
 
     async listSignsComplex(c, { data, hearts }) {
@@ -341,16 +361,17 @@ export function createApi(options: ApiOptions): Hono {
       // ties stay newest first and the unsolved, at 0, come last.
       const lists = await Promise.all(signs.map((s) => store.listWays(s.id)));
       const scored = signs
-        .map((s, i) => ({ sign: s, complexity: signComplexity(lists[i].filter((w) => !blocked.has(w.playerId))) }))
+        .map((s, i) => ({ sign: s, ways: lists[i].filter((w) => !blocked.has(w.playerId)) }))
+        .map((x) => ({ ...x, complexity: signComplexity(x.ways) }))
         .sort((a, b) => b.complexity - a.complexity)
         .slice(0, LIMITS.complexMax);
       return c.json({
-        signs: scored.map((x) => ({ ...signSummary(urls, people, x.sign, blocked, h), complexity: x.complexity }))
+        signs: scored.map((x) => ({ ...signSummary(urls, people, x.sign, x.ways, h), complexity: x.complexity }))
       });
     },
 
     async listSimilarSigns(c, { data, hearts }) {
-      const [{ signs, people, blocked }, h] = await Promise.all([data(), hearts()]);
+      const [loaded, h] = await Promise.all([data(), hearts()]);
       const lat = numberParam(c, 'lat', -90, 90);
       const lng = numberParam(c, 'lng', -180, 180);
       const raw = (c.req.query('numbers') ?? '')
@@ -363,12 +384,14 @@ export function createApi(options: ApiOptions): Hono {
       }
       if (!raw.every((n) => /^\d*\.?\d+$|^\d+\.$/.test(n))) fail('bad_request', 'numbers must be plain numbers');
       const wanted = raw.map(normalizeNumber);
-      const similar = similarSigns(signs, lat, lng, wanted);
+      const similar = similarSigns(loaded.signs, lat, lng, wanted);
+      const drawn = await summaries(
+        similar.map((n) => n.sign),
+        loaded,
+        h
+      );
       return c.json({
-        signs: similar.map((n) => ({
-          ...signSummary(urls, people, n.sign, blocked, h),
-          miles: Math.round(n.miles * 10) / 10
-        }))
+        signs: drawn.map((s, i) => ({ ...s, miles: Math.round(similar[i].miles * 10) / 10 }))
       });
     },
 
@@ -394,7 +417,8 @@ export function createApi(options: ApiOptions): Hono {
     },
 
     async getPlayer(c, { data, hearts }) {
-      const [{ signs, people, blocked }, h] = await Promise.all([data(), hearts()]);
+      const [loaded, h] = await Promise.all([data(), hearts()]);
+      const { signs, people } = loaded;
       // A handle, or the player's id: their page's address on the site (/players/<id>), which the
       // App Store app passes here as it is when it opens a link to that page, in any case.
       const key = pathParam(c, 'handle');
@@ -403,10 +427,10 @@ export function createApi(options: ApiOptions): Hono {
         people.get(key.toUpperCase()) ??
         fail('not_found', 'No player by that handle');
       const stats = playerStats(player, signs);
-      const badges = await badgesOf(player.id, { signs, people, blocked });
+      const badges = await badgesOf(player.id, loaded);
       return c.json({
         ...playerView(urls, player, signs),
-        signs: stats.signs.map((s) => signSummary(urls, people, s, blocked, h)),
+        signs: await summaries(stats.signs, loaded, h),
         badges: badges.map((e) => earnedBadgeView(urls, e))
       });
     },

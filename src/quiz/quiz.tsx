@@ -24,7 +24,7 @@ import type { Viewer } from '../auth/auth.ts';
 import { widgetHolds, widgetKey } from '../auth/turnstile.ts';
 import { sameWayKey } from '../domain/equation.ts';
 import { isUlid } from '../domain/ids.ts';
-import type { Player, Sign } from '../domain/types.ts';
+import type { Player, Sign, Way } from '../domain/types.ts';
 import { REORDERED, YOURS, checkWay, solveSign } from '../posting/posting.ts';
 import { product } from '../product.ts';
 import {
@@ -36,11 +36,13 @@ import {
   smallFirst,
   solvedBy,
   stillToTry,
+  onSign,
   type OnSign,
   type Solve
 } from './data.ts';
 import {
   AllDonePage,
+  FoundBeforePage,
   FoundPage,
   HomePage,
   MessagePage,
@@ -234,8 +236,16 @@ export function createQuiz(options: QuizOptions): Hono {
     if (!sign) return { missing: gone(c, player, key, c.req.method === 'POST') };
     const [ways, coFinds] = await Promise.all([store.listWays(sign.id), store.listCoFinds(sign.id)]);
     // A blocked player's ways are left out, as the API leaves them for this reader.
-    const on: OnSign = { ways: ways.filter((w) => !data.blocked.has(w.playerId)), coFinds };
-    return { data, sign, on };
+    const on = onSign(ways, coFinds, data.blocked);
+    /** The way named, when it is one the player found too and can't see: a blocked player's. */
+    const foundBefore = (wayId: string | undefined): Way | undefined =>
+      ways.find(
+        (w) =>
+          w.id === wayId &&
+          data.blocked.has(w.playerId) &&
+          coFinds.some((f) => f.wayId === w.id && f.playerId === player?.id)
+      );
+    return { data, sign, on, foundBefore };
   }
 
   /**
@@ -359,7 +369,22 @@ export function createQuiz(options: QuizOptions): Hono {
     if (got.missing) return got.missing;
     const { sign, on, data } = got;
     const solve = solveFor(sign, on, viewer.player.id, c.req.query('way'));
-    if (!solve) return go(c, signPath(sign));
+    if (!solve) {
+      const before = got.foundBefore(c.req.query('way'));
+      if (!before) return go(c, signPath(sign));
+      return page(
+        c,
+        <FoundBeforePage
+          here={here}
+          player={viewer.player}
+          sign={sign}
+          on={on}
+          people={data.people}
+          blocked={data.blocked}
+          way={before}
+        />
+      );
+    }
     const all = await onSigns(store, data.signs);
     const badges =
       solve.kind === 'too' ? [] : badgesFrom(data, all, viewer.player.id, sign).map((e) => earnedBadgeView(urls, e));
@@ -485,11 +510,10 @@ const playingAt = (c: Context) => backTo(c.req.query('at'));
 
 /** How the player solved this sign with the way named, or (no way named) most recently. */
 function solveFor(sign: Sign, on: OnSign, playerId: string, wayId: string | undefined): Solve | undefined {
-  const at = on.ways.findIndex((w) => w.id === wayId);
-  if (at < 0) return undefined;
-  const way = on.ways[at];
+  const way = on.ways.find((w) => w.id === wayId);
+  if (!way) return undefined;
   if (way.playerId === playerId) {
-    return { kind: at === 0 && !credits(sign, playerId) ? 'first' : 'new', way, at: way.createdAt };
+    return { kind: way.id === on.first && !credits(sign, playerId) ? 'first' : 'new', way, at: way.createdAt };
   }
   const also = on.coFinds.find((f) => f.wayId === way.id && f.playerId === playerId);
   return also && { kind: 'too', way, at: also.createdAt };

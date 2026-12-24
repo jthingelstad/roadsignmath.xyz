@@ -1039,7 +1039,9 @@ export const SolvePage: FC<{
   carried?: string;
 }> = ({ here, player, sign, on, people, said, carried }) => {
   const poster = people.get(sign.postedBy);
-  const unsolved = on.ways.length === 0;
+  const unsolved = on.first === undefined;
+  // Solved, but only in ways this player can't see: said, with no one named and no ways to show.
+  const outOfSight = !unsolved && on.ways.length === 0;
   const theirs = said?.kind === 'reordered' && said.by?.name ? `${firstName(said.by.name)}’s` : 'a';
   // What the send said, read out once by the page's one live region (the keypad's status).
   const announce =
@@ -1070,6 +1072,7 @@ export const SolvePage: FC<{
             </span>
           )}
           <SignHead here={here} sign={sign} />
+          {outOfSight && <p class="note">Someone found a way on this sign before you. Is there another?</p>}
           {unsolved && poster?.name && poster.id !== player?.id && (
             <p class="note">
               {firstName(poster.name)} posted this one without the math. Find the first way and you both earn{' '}
@@ -1107,9 +1110,9 @@ export const SolvePage: FC<{
           </button>
           {!player && <p class="meta">You’ll sign in to send. Your math is kept.</p>}
           <div class="row">
-            {unsolved ? (
+            {on.ways.length === 0 ? (
               <span class="txt" aria-disabled="true" style="color: var(--soft)">
-                No ways yet
+                {unsolved ? 'No ways yet' : 'No ways to show'}
               </span>
             ) : (
               <a class="txt" href={`${signPath(sign)}/ways`}>
@@ -1144,7 +1147,7 @@ const WayList: FC<{ here: Here; ways: Way[]; on: OnSign; people: People; blocked
         .filter((c) => c.wayId === way.id && !blocked.has(c.playerId))
         .map((c) => people.get(c.playerId))
         .filter((p): p is Player => !!p?.name);
-      const isFirst = on.ways[0]?.id === way.id;
+      const isFirst = on.first === way.id;
       return (
         <div class="way">
           <div class="who">
@@ -1370,6 +1373,45 @@ export const FoundPage: FC<{
     </Frame>
   );
 };
+
+/**
+ * The math a player sent was found before them by someone they can't see (they blocked them): it
+ * counts as found too, and the page says someone was first without saying who.
+ */
+export const FoundBeforePage: FC<{
+  here: Here;
+  player: Player;
+  sign: Sign;
+  on: OnSign;
+  people: People;
+  blocked: Set<string>;
+  way: Way;
+}> = ({ here, player, sign, on, people, blocked, way }) => (
+  <Frame here={here} title="That works!" player={player} script={PHOTOS_JS}>
+    <div class="stack narrow">
+      <SignHead here={here} sign={sign} />
+      <h2 class="h2" style="font-size: 26px">
+        That works!
+      </h2>
+      <MathPlate text={way.text} big />
+      <p class="lede">Someone found this way before you.</p>
+      {on.ways.length > 0 && (
+        <section aria-labelledby="o-h" class="stack" style="gap: 0">
+          <h2 id="o-h" class="h2">
+            Other ways on this sign
+          </h2>
+          <WayList here={here} ways={on.ways} on={on} people={people} blocked={blocked} />
+        </section>
+      )}
+      <a class="btn" href={signPath(sign)}>
+        Look for another way
+      </a>
+      <a class="btn ghost" href={`/next?after=${encodeURIComponent(sign.id)}`}>
+        Next sign
+      </a>
+    </div>
+  </Frame>
+);
 
 // ---------------------------------------------------------------------------------------------
 // The end, and the signs you've solved

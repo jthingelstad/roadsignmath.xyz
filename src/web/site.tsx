@@ -75,7 +75,7 @@ import { movedTo, playerByKey, signByKey } from './permalinks.ts';
 import { mountAppPage } from './app-page.tsx';
 import { mountIcons } from './icons.ts';
 import { mountPlayers, playingDays, sinceWords } from './players.tsx';
-import { credits, solveOf, type Solve } from '../quiz/data.ts';
+import { credits, onSign, solveOf, type Solve } from '../quiz/data.ts';
 import { QUIZ_OPEN } from '../quiz/quiz.tsx';
 import { SITE_SIGNIN_OPEN } from './account.tsx';
 import { reportPath } from './report.tsx';
@@ -1827,7 +1827,7 @@ function waysFound(player: Player, shown: Sign[], lists: Way[][], coFinds: CoFin
   return shown
     .flatMap((sign, i) => {
       if (credits(sign, player.id)) return [];
-      const solve = solveOf(sign, { ways: lists[i], coFinds: coFinds[i] }, player.id);
+      const solve = solveOf(sign, onSign(lists[i], coFinds[i]), player.id);
       return solve ? [{ sign, solve }] : [];
     })
     .sort((a, b) => b.solve.at.localeCompare(a.solve.at));
