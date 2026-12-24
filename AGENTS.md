@@ -197,8 +197,9 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   `src/auth/auth.ts`; Jamie, 2026-12-24: "I dont' want unique signin limit enforcement per"), the
   same in Elixir, Thingy, Release Notes and the thingelstad.com MCP: never change one here alone.
   Sign-in emails an hour: 5 to an address from one network (an IPv4 address or an IPv6 /64), 20 to
-  that address in all, 20 from one network, and 200 to addresses with no player. A +tag, and dots at
-  Gmail, count as the same address. Wrong codes a day for an address: 20 from one network, 100 from
+  that address in all, 20 from one network, and 200 to addresses with no player. For the emails a +tag, and dots at
+  Gmail, count as the same address. Wrong codes a day for an address as signed in with, since each
+  spelling is its own account: 20 from one network, 100 from
   everywhere; then no code is looked at, but the emailed link still works. A try at the
   code is counted before the code is compared, in one conditional write, so five is the most a
   login ever gets however the guesses arrive. **A sign-in the website or Quiz starts is finished
