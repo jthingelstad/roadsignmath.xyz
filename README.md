@@ -5,16 +5,19 @@ equation, photograph it, write the math, and post it. Driving + Math = Fun.
 
 This repo is the website and the server behind it. The server keeps the signs,
 their photos and the players' accounts. The website shows every sign without
-an app: the map, a page for each sign and a page for each player. There is no
-sign-in on the website; playing happens in the
-[iPhone app](https://github.com/jthingelstad/roadsignmath-ios).
+an app: the map, a page for each sign and a page for each player. Since
+2026-11-12 players can also sign in on the website, post a sign and report
+one there. The whole game is in the
+[iPhone app](https://github.com/jthingelstad/roadsignmath-ios), which is on
+the App Store.
 
-Being built. roadsignmath.xyz still serves the 2021-2025 micro.blog until the
-first deploy. It will run on AWS: a Lambda Web Function behind CloudFront, with
-DynamoDB, S3 for photos and SES for sign-in mail, released on every merge to
-main ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
+Live at [roadsignmath.xyz](https://roadsignmath.xyz) since 2026-10-31. It
+runs on AWS: a Lambda Web Function behind CloudFront, with DynamoDB, S3 for
+photos and SES for sign-in mail, released on every merge to main
+([`docs/DEPLOY.md`](docs/DEPLOY.md)). [`AGENTS.md`](AGENTS.md) is the full
+working guide.
 
-## What's here so far
+## What's here
 
 - The data model: signs, the ways people found to make them true, and players.
   No scores.
@@ -43,7 +46,14 @@ main ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
   account) and from the app (signed in, one per player per sign), counted
   together in [Tinylytics](https://tinylytics.app). The app's screen views are
   counted there too, on the app's own site, with nothing about who.
-
+- On the website: sign-in by email (behind Cloudflare Turnstile), posting a
+  sign with its photo and math, and reporting a sign, with the same checks
+  and moderation as the app.
+- Quiz, at [quiz.roadsignmath.xyz](https://quiz.roadsignmath.xyz): solve a
+  sign at a time in any browser, with the same accounts and the same checks
+  as the app.
+- The players' newsletter on Buttondown: a player is added on their first
+  sign-in and removed when they delete their account.
 - Feeds and open data, for anyone who wants to follow the signs or build
   something with them: Atom and JSON Feed of new signs (`/feed.xml`,
   `/feed.json`, and the same per player), `/signs.json`, `/players.json` and
