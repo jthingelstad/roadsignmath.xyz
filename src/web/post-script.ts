@@ -142,7 +142,13 @@ export const POST_JS = `(() => {
   try { if (store) store.removeItem('${DRAFT_KEY}'); } catch (e) { /* nothing kept */ }
   const say = (words) => { said.textContent = words; };
   const ids = () => Array.from(shots.querySelectorAll('input[name="photos"]')).map((i) => i.value);
+  // The numbers' marks are places on the first photo: when another photo becomes the first, or none
+  // is left, they go with the one they were made on.
+  let marked;
   const room = () => {
+    const first = ids()[0];
+    if (marked && first !== marked) form.querySelectorAll('input[name$="_box"]').forEach((el) => { el.value = ''; });
+    marked = first;
     const full = ids().length >= MOST;
     document.getElementById('photo-pick').hidden = full;
     marker();
@@ -156,6 +162,8 @@ export const POST_JS = `(() => {
       if (!el.name || el.tagName === 'BUTTON' || el.type === 'file' || el.name === 'photos') continue;
       data[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value;
     }
+    // A day nobody chose (today's, as the form came) isn't kept, so it doesn't come back as chosen.
+    if (day && day.dataset.auto === '1') delete data.found_on;
     try { store.setItem(KEY, JSON.stringify(data)); } catch (e) { /* full or blocked: the form still works */ }
   };
   let timer;
@@ -296,7 +304,9 @@ export const POST_JS = `(() => {
       }
     })();
     file.addEventListener('change', async () => {
-      const picked = Array.from(file.files || []).slice(0, Math.max(0, MOST - ids().length));
+      const all = Array.from(file.files || []);
+      // Photos still on their way have their places already.
+      const picked = all.slice(0, Math.max(0, MOST - ids().length - sending));
       file.value = '';
       sending += picked.length;
       for (let i = 0; i < picked.length; i++) {
@@ -308,6 +318,7 @@ export const POST_JS = `(() => {
           sending -= 1;
         }
       }
+      if (picked.length < all.length) say('A sign has at most ' + MOST + ' photos.');
     });
   }
   if (day) day.addEventListener('input', () => { day.dataset.auto = '0'; });

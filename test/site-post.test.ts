@@ -288,6 +288,23 @@ test('open, the details are checked in the form’s words before the math', asyn
   assert.ok(!dropped.html.includes(`name="photos" value="${photo}"`));
 });
 
+test('a number’s mark is a place on the first photo, and goes when another photo becomes the first', async () => {
+  const t = await setup(true);
+  const [first, second] = [await t.upload(), await t.upload()];
+  const drop = async (id: string) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(draft(first))) form.append(name, value);
+    form.append('photos', second);
+    form.append('go', `drop:${id}`);
+    return (await t.request('/post', { as: 'ada', form })).html;
+  };
+  const mark = 'name="n0_box" value="0.1000,0.2000,0.1200,0.0800"';
+  assert.ok((await drop(second)).includes(mark), 'the first photo stays, and so does its mark');
+  const without = await drop(first);
+  assert.ok(without.includes(`name="photos" value="${second}"`));
+  assert.ok(without.includes('name="n0_box" value=""'), 'the mark was on the photo removed');
+});
+
 test('open, the math step: posted already? from the similar-signs lookup, then the keypad', async () => {
   const t = await setup(true);
   const photo = await t.upload();
