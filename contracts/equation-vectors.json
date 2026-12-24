@@ -497,6 +497,15 @@
       "note": "a power of what is already 1"
     },
     {
+      "text": "(1 + √2 ÷ 10000000)^1 = 1 + √2 ÷ 10000000",
+      "ok": true,
+      "canonical": "(1 + √2 ÷ 10000000)^1 = 1 + √2 ÷ 10000000",
+      "value": "≈1",
+      "numbers": ["1", "2", "10000000", "1", "1", "2", "10000000"],
+      "tex": "{\\left(1 + \\frac{\\sqrt{2}}{10000000}\\right)}^{1} = 1 + \\frac{\\sqrt{2}}{10000000}",
+      "note": "the power 1 changes nothing, however near 1 the base"
+    },
+    {
       "text": "(10^14 + √2) − 10^14 = 0",
       "ok": false,
       "error": "too-big",
