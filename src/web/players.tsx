@@ -12,7 +12,7 @@ import { isFirstEraPlayer } from '../seed/archive.ts';
 import type { Player, Sign, Way } from '../domain/types.ts';
 import type { Store } from '../store/store.ts';
 import type { SiteCard } from './share.ts';
-import { Avatar, Page, Plate } from './layout.tsx';
+import { Avatar, Page, Plate, centralDay } from './layout.tsx';
 import { waysFor } from './signs.tsx';
 
 const PLAYERS_STYLE = `
@@ -67,7 +67,7 @@ export function playingDays(player: Player, shown: Sign[], ways: Map<string, Way
     ...[...ways.values()]
       .flat()
       .filter((w) => w.playerId === player.id)
-      .map((w) => w.createdAt.slice(0, 10))
+      .map((w) => centralDay(w.createdAt))
   ].sort();
 }
 

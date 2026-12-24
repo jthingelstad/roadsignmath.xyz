@@ -13,7 +13,7 @@ import { turnstileAction } from '../auth/turnstile.ts';
 import { photoUrl, playerUrl, signPath, signUrl, websiteHost, type People } from '../api/views.ts';
 import { BRAND_VERSION, LOCKUP_SIZE } from '../web/brand.ts';
 import { BADGE_STYLE, BadgeCards, type BadgeView } from '../web/badges.tsx';
-import { Page, longDay } from '../web/layout.tsx';
+import { Page, centralDay, longDay } from '../web/layout.tsx';
 import { mathSvg } from '../web/math.ts';
 import { CARD_HEIGHT, CARD_WIDTH, type Card } from '../web/share.ts';
 import { QUIZ_TINYLYTICS_SITE, TINYLYTICS_SCRIPT } from '../web/tinylytics.ts';
@@ -1070,7 +1070,7 @@ export const SolvePage: FC<{
             </span>
           )}
           <SignHead here={here} sign={sign} />
-          {unsolved && poster?.name && (
+          {unsolved && poster?.name && poster.id !== player?.id && (
             <p class="note">
               {firstName(poster.name)} posted this one without the math. Find the first way and you both earn{' '}
               <b>Tag Team</b>.
@@ -1167,7 +1167,7 @@ const WayList: FC<{ here: Here; ways: Way[]; on: OnSign; people: People; blocked
               {first && isFirst && (
                 <>
                   <Sep />
-                  the first way, {longDay(way.createdAt.slice(0, 10))}
+                  the first way, {longDay(centralDay(way.createdAt))}
                 </>
               )}
             </span>

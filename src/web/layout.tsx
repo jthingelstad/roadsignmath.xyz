@@ -475,5 +475,9 @@ const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', y
 const LONG_DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** "Sep 1, 2025" for a YYYY-MM-DD day. */
 export const shortDay = (day: string): string => DAY.format(new Date(`${day}T00:00:00Z`));
+/** The day of a moment in US Central, the game's home, as badges count days: an evening is still that day. */
+const CENTRAL_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' });
+export const centralDay = (at: string): string => CENTRAL_DAY.format(new Date(at));
+
 /** "September 1, 2025". */
 export const longDay = (day: string): string => LONG_DAY.format(new Date(`${day}T00:00:00Z`));

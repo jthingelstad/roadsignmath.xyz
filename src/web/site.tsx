@@ -48,6 +48,7 @@ import {
   ARCHIVE_URL,
   Avatar,
   brandUrl,
+  centralDay,
   FOLLOW,
   Page,
   Plate,
@@ -1816,10 +1817,6 @@ export async function hasPlayerPage(store: Store, player: Player, shown: Sign[])
   if (shown.some((s) => s.finders.some((f) => f.playerId === player.id))) return true;
   return (await playerPageParts(store, player, shown)) !== undefined;
 }
-
-// A way found later is dated by its day in US Central, the game's home, as its badges are.
-const CENTRAL_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' });
-const centralDay = (at: string): string => CENTRAL_DAY.format(new Date(at));
 
 /**
  * The signs a player solved without being credited on them (one row a sign: the way they found

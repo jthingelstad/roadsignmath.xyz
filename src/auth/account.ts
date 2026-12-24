@@ -11,7 +11,7 @@ import type { Player } from '../domain/types.ts';
 import { heartLease, removePlayerHearts, removeSignKudos, sweepSignKudos } from '../hearts.ts';
 import type { Moderator, ProfileWords } from '../moderation/moderator.ts';
 import { avatarRenditions, type PhotoStore } from '../photos.ts';
-import { moderate, readPhoto } from '../posting/posting.ts';
+import { dropFinder, moderate, readPhoto } from '../posting/posting.ts';
 import type { Tinylytics } from '../tinylytics.ts';
 import { nowSeconds, type PlayerChanges, type Store } from '../store/store.ts';
 import type { Newsletter, RemoveOutcome } from '../newsletter.ts';
@@ -364,11 +364,11 @@ async function deleteEverything(
     for (const coFind of await store.listCoFinds(sign.id)) {
       if (coFind.playerId === player.id || gone.has(coFind.wayId)) await store.deleteCoFind(coFind);
     }
-    const finders = sign.finders.filter((f) => f.playerId !== player.id);
-    if (!theirs.length && finders.length === sign.finders.length) continue;
+    // A sign that credits only them keeps a finder: its poster.
+    if (sign.finders.some((f) => f.playerId === player.id)) await dropFinder(store, player.id, sign.id);
+    if (!theirs.length) continue;
     const left = await store.listWays(sign.id);
     await store.updateSign(sign.id, {
-      finders,
       wayCount: left.length,
       firstWay: left[0] ? { text: left[0].text, value: left[0].value, playerId: left[0].playerId } : null
     });
