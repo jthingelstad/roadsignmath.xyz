@@ -565,6 +565,8 @@ test('solving: reordered, found too, a new way, your own again, the first way, a
   const unsolved = decoded((await t.quiz(`/signs/unsolved-junction`, { as: 'ben' })).html);
   assert.ok(unsolved.includes('Nobody’s found the math yet'));
   assert.ok(unsolved.includes('Ada posted this one without the math.'));
+  const own = decoded((await t.quiz(`/signs/unsolved-junction`, { as: 'ada' })).html);
+  assert.ok(!own.includes('you both earn'), 'its poster can’t team up with themselves');
   const first = await solve(S2, '7 + 12 = 19');
   assert.equal(first.res.status, 303);
   const firstPage = decoded((await t.quiz(first.location!, { as: 'ben' })).html);

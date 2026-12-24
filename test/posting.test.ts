@@ -711,6 +711,27 @@ test('two reports of one sign at once are looked at one after the other', async 
   assert.equal((await send(both[0].res.status === 409 ? 'ben' : 'cy')).res.status, 200, 'the lease is given back');
 });
 
+test('one player’s two reports of a sign at once are looked at once', async () => {
+  const t = await setup();
+  const { body: posted } = await t.post();
+  const send = () => t.call('POST', `/signs/${posted.id}/report`, { as: 'ben', body: { reason: 'Spam' } });
+  await Promise.all([send(), send()]);
+  assert.equal(t.moderator.reports.length, 1);
+});
+
+test('deleting an account credits the poster of a sign that named only them', async () => {
+  const t = await setup();
+  const { body: posted } = await t.post();
+  const cy = (await t.store.allPlayers()).find((p) => p.handle === 'cy')!;
+  await t.store.updateSign(posted.id, { finders: [{ playerId: cy.id, name: cy.name, role: 'found' }] });
+  assert.equal((await t.call('DELETE', '/me', { as: 'cy' })).res.status, 204);
+  const sign = (await t.store.getSign(posted.id))!;
+  assert.deepEqual(
+    sign.finders.map((f) => f.playerId),
+    [sign.postedBy]
+  );
+});
+
 test('a kept report is answered once per player', async () => {
   const t = await setup();
   const { body: posted } = await t.post();

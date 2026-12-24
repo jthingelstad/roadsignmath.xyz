@@ -485,16 +485,13 @@ export async function deleteSign(deps: PostingDeps, player: Player, sign: Sign):
 }
 
 /**
- * Takes the player off a sign's finders, when it credits them and someone else posted it (the
- * poster deletes their sign instead). Their ways on it stay theirs. A sign always has a finder: when
- * they were the only one, its poster is credited instead, as a post that names no finders credits
- * its poster. Not credited on it, nothing changes.
+ * Takes a player off a sign's finders, read fresh under its lease. A sign always has a finder: when
+ * they were the only one, its poster is credited. False when the sign is gone.
  */
-export async function leaveSign(store: Store, player: Player, sign: Sign): Promise<void> {
-  if (sign.postedBy === player.id) fail('bad_request', 'You posted this sign. Delete it instead');
+export async function dropFinder(store: Store, playerId: string, signId: string): Promise<boolean> {
   // One departure at a time on a sign, read and written under its lease: two finders leaving at
   // once each see the other's departure, and neither undoes it.
-  const lease = `finders:${sign.id}`;
+  const lease = `finders:${signId}`;
   const holder = randomUUID();
   let held = false;
   for (let tries = 0; tries < 20 && !held; tries++) {
@@ -503,17 +500,29 @@ export async function leaveSign(store: Store, player: Player, sign: Sign): Promi
   }
   if (!held) fail('conflict', 'This sign’s finders are changing. Try again.');
   try {
-    const fresh = (await store.getSign(sign.id, true)) ?? fail('not_found', 'No sign by that id');
-    if (!fresh.finders.some((f) => f.playerId === player.id)) return;
-    let finders = fresh.finders.filter((f) => f.playerId !== player.id);
+    const fresh = await store.getSign(signId, true);
+    if (!fresh) return false;
+    if (!fresh.finders.some((f) => f.playerId === playerId)) return true;
+    let finders = fresh.finders.filter((f) => f.playerId !== playerId);
     if (!finders.length) {
       const poster = await store.getPlayer(fresh.postedBy);
       if (poster) finders = [{ playerId: poster.id, name: poster.name, role: 'found' }];
     }
-    if (!(await store.updateSign(sign.id, { finders }))) fail('not_found', 'No sign by that id');
+    return await store.updateSign(signId, { finders });
   } finally {
     await store.endLease(lease, holder);
   }
+}
+
+/**
+ * Takes the player off a sign's finders, when it credits them and someone else posted it (the
+ * poster deletes their sign instead). Their ways on it stay theirs. A sign always has a finder: when
+ * they were the only one, its poster is credited instead, as a post that names no finders credits
+ * its poster. Not credited on it, nothing changes.
+ */
+export async function leaveSign(store: Store, player: Player, sign: Sign): Promise<void> {
+  if (sign.postedBy === player.id) fail('bad_request', 'You posted this sign. Delete it instead');
+  if (!(await dropFinder(store, player.id, sign.id))) fail('not_found', 'No sign by that id');
   product({ action: 'finder-left', front: 'app' });
 }
 
@@ -650,15 +659,21 @@ export async function reportSign(
   await limit(store, `reports:${player.id}`, LIMITS.reportsADay, DAY, now, `Too many reports today. ${tomorrow}`);
   // One report at a time on a sign, so one hiding its photos and another keeping them can't cross.
   const lease = `report:${sign.id}`;
-  if (!(await store.lease(lease, player.id, 120))) {
+  // This request's own name, not the player's: a lease is held again by its holder's name, so one
+  // player's two sends at once would both be looked at.
+  const holder = randomUUID();
+  if (!(await store.lease(lease, holder, 120))) {
     fail('conflict', 'Someone else’s report of this sign is being looked at. Try again in a minute.');
   }
   const fresh = (await store.getSign(sign.id)) ?? sign;
   let report: Report;
   try {
+    // One of theirs that was being looked at when this began is the report.
+    const kept = await store.getReport(sign.id, player.id);
+    if (kept) return kept;
     report = await judgeReport({ store, photos, moderator }, player, fresh, reason, now);
   } finally {
-    await store.endLease(lease, player.id).catch(() => undefined);
+    await store.endLease(lease, holder).catch(() => undefined);
   }
   // The outcome is the moderator's verdict.
   product({ action: 'report', front, outcome: report.outcome });

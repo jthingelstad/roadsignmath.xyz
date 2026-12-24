@@ -9,6 +9,7 @@ import { addPlayer, addSign } from '../src/store/store.ts';
 import { APP_QR_FOR, APP_QR_SVG } from '../src/web/app-assets.ts';
 import { APP_STORE_BADGE_SVG } from '../src/web/app-store-badge.ts';
 import { APP_STORE_URL } from '../src/web/layout.tsx';
+import { playingDays } from '../src/web/players.tsx';
 import { ada, ben, sign, way } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
 
@@ -217,4 +218,12 @@ test('the sitemap lists /players and /app', async () => {
   const xml = (await page('/sitemap.xml')).html;
   assert.ok(xml.includes('<loc>https://example.test/players</loc>'));
   assert.ok(xml.includes('<loc>https://example.test/app</loc>'));
+});
+
+test('a way written on New Year’s Eve in Central counts for the old year', () => {
+  const player = { id: 'p1' } as Parameters<typeof playingDays>[0];
+  const way = { playerId: 'p1', createdAt: '2027-01-01T02:00:00.000Z' };
+  assert.deepEqual(playingDays(player, [], new Map([['s', [way]]]) as Parameters<typeof playingDays>[2]), [
+    '2026-12-31'
+  ]);
 });
