@@ -605,7 +605,7 @@ export class DynamoStore implements Store {
   }
 
   async count(key: string, seconds: number, now: number): Promise<number> {
-    const row = (await this.get(`LIMIT#${key}`, String(now - (now % seconds)))) as { count?: number } | undefined;
+    const row = (await this.get(`LIMIT#${key}`, String(now - (now % seconds)), true)) as { count?: number } | undefined;
     return row?.count ?? 0;
   }
 
