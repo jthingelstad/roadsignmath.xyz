@@ -351,8 +351,11 @@ export function mountSigns(site: Hono, { store, urls, people, counts, siteCard, 
     if (unknown) return moved(c, href({}));
 
     const picked = shown.filter((s) => inYear(s) && inState(s));
+    const hearts = sort === 'popular' ? await counts() : undefined;
+    // Without the counts this is the newest-first list under "Most hearts": keep it a minute, not six hours.
+    if (sort === 'popular' && !hearts) c.header('Cache-Control', 'public, max-age=60');
     const sorted = sortSigns(picked, sort, {
-      counts: sort === 'popular' ? await counts() : undefined,
+      counts: hearts,
       ways: sort === 'complexity' ? await waysFor(store, picked) : undefined
     });
 

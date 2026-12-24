@@ -11,7 +11,7 @@
  * `rsmSignMatches(sign, query)`: true when every word of the query is in the sign. A word is
  * found in its title, place, state, finders (name or handle) or ways, ignoring case and accents;
  * a number matches one of the sign's numbers, or stands on its own in the title or place ("35"
- * finds I-35W, never 335). An empty query matches nothing: the page shows its own lists then.
+ * finds I-35W, never 335), and may be typed with its commas ("1,000"). An empty query matches nothing: the page shows its own lists then.
  *
  * Written without backticks or template holes, since it lives in a template string.
  */
@@ -21,6 +21,7 @@ function rsmFold(text) {
 }
 function rsmQueryWords(query) {
   return rsmFold(query)
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
     .split(/[^\p{L}\p{N}.']+/u)
     .map(function (w) { return w.replace(/^[.']+|[.']+$/g, ''); })
     .filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });

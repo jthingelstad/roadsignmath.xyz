@@ -20,11 +20,16 @@ import { MemoryStore } from '../src/store/memory.ts';
 import { addPlayer, nowSeconds } from '../src/store/store.ts';
 import { ada, sign } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { FakeTinylytics } from './support/tinylytics.ts';
 
 const SECRET = 'ada'.padEnd(43, 'x');
 const TOKEN = `rsm_${ada.id}_${SECRET}`;
 
-async function setup(cache: EdgeCache = new MemoryEdgeCache(), store = new MemoryStore()) {
+async function setup(
+  cache: EdgeCache = new MemoryEdgeCache(),
+  store = new MemoryStore(),
+  tinylytics = new FakeTinylytics()
+) {
   // Filled before the app wraps it, so none of this counts as a change.
   await addPlayer(store, ada);
   await store.putSession({
@@ -43,7 +48,8 @@ async function setup(cache: EdgeCache = new MemoryEdgeCache(), store = new Memor
     photos: new MemoryPhotoStore(),
     moderator: new ScriptedModerator(),
     clientIp: () => '192.0.2.1',
-    edgeCache: cache
+    edgeCache: cache,
+    tinylytics
   });
   const call = (method: string, path: string, body?: unknown, raw?: Buffer) =>
     app.request(path, {
@@ -68,6 +74,39 @@ test('pages are kept a day at the edge, Popular six hours, and the API a minute'
     assert.equal((await app.request(path)).headers.get('cache-control'), POPULAR_CACHE, path);
   }
   assert.equal((await app.request('/api/v1/signs')).headers.get('cache-control'), 'public, max-age=60');
+});
+
+test('Popular drawn without the heart counts is kept a minute, not six hours', async () => {
+  const tinylytics = new FakeTinylytics();
+  tinylytics.kudos = async () => {
+    throw new Error('Tinylytics down');
+  };
+  const { app } = await setup(new MemoryEdgeCache(), new MemoryStore(), tinylytics);
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    const res = await app.request('/signs?sort=popular');
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=60');
+  } finally {
+    console.error = logged;
+  }
+});
+
+test('a sign address whose slug can’t be read is an error, never a missing page kept a day', async () => {
+  const { app, store } = await setup();
+  store.slugHolder = async () => {
+    throw new Error('table down');
+  };
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    const res = await app.request('/signs/merged-away');
+    assert.equal(res.status, 500);
+    assert.doesNotMatch(res.headers.get('cache-control') ?? '', /max-age/);
+  } finally {
+    console.error = logged;
+  }
 });
 
 test('a missing page is kept at the edge like any page; a missing API route is not', async () => {

@@ -42,7 +42,7 @@ export async function loadOpenData(store: Store, urls: Urls): Promise<OpenData> 
   const lists = await Promise.all(signs.map((s) => store.listWays(s.id)));
   const ways = new Map(signs.map((s, i) => [s.id, lists[i]]));
   const people = new Map(everyone.map((p) => [p.id, p]));
-  // The same test as the player's page and the sitemap.
+  // A player with only "found it too" has a page and a sitemap entry, but isn't in the open data.
   const players = everyone
     .filter((p) => p.name && (playerStats(p, signs).sign_count || earnedBadges(p.id, signs, ways).length))
     .map((p) => ({ p, count: playerStats(p, signs).sign_count }))

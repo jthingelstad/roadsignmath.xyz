@@ -461,6 +461,20 @@ test('DynamoStore keys follow the documented layout', async () => {
   assert.ok(!JSON.stringify(puts[3]).includes('ada@example.com'), 'the email index holds a hash, not the address');
 });
 
+test('DynamoStore reads the lists the cached pages are drawn from as they were just written', async () => {
+  const fake = new FakeDynamo('test-table');
+  const store = new DynamoStore('test-table', fake);
+  await store.allSigns();
+  await store.allPlayers();
+  assert.deepEqual(
+    fake.sent.map((s) => [s.command, s.input.ConsistentRead]),
+    [
+      ['QueryCommand', true],
+      ['QueryCommand', true]
+    ]
+  );
+});
+
 test('DynamoStore adds a way in one transaction of the documented shape', async () => {
   const fake = new FakeDynamo('test-table');
   const store = new DynamoStore('test-table', fake);

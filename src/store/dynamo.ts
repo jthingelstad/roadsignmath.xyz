@@ -155,8 +155,11 @@ export class DynamoStore implements Store {
     await this.client.send(new PutCommand({ TableName: this.table, Item: { ...fields, pk, sk, kind } }));
   }
 
+  // allSigns and allPlayers draw the pages the edge keeps a day, often just after a write cleared
+  // it, so they read what was written, never a replica that has yet to hear of it.
   async allSigns(): Promise<Sign[]> {
     const items = await this.query({
+      ConsistentRead: true,
       KeyConditionExpression: 'pk = :pk AND begins_with(sk, :sk)',
       ExpressionAttributeValues: { ':pk': 'SIGNS', ':sk': 'SIGN#' }
     });
@@ -383,6 +386,7 @@ export class DynamoStore implements Store {
 
   async allPlayers(): Promise<Player[]> {
     const items = await this.query({
+      ConsistentRead: true,
       KeyConditionExpression: 'pk = :pk AND begins_with(sk, :sk)',
       ExpressionAttributeValues: { ':pk': 'PLAYERS', ':sk': 'PLAYER#' }
     });

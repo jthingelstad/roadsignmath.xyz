@@ -29,7 +29,7 @@ export const HEADER_FIELDS: Field[] = [
   ['license.credit', 'string', 'How to give credit.'],
   ['updated', 'string or null', 'The newest change to any sign: a post or a way, as a UTC time.'],
   ['counts.signs', 'number', 'Shown signs.'],
-  ['counts.players', 'number', 'Players with a page: a name, and a sign or a badge on the map.'],
+  ['counts.players', 'number', 'Players with a name, and a sign or a badge on the map.'],
   ['counts.states', 'number', 'US states with a sign.'],
   ['counts.ways', 'number', 'Ways to make the signs true, on all of them.']
 ];
@@ -115,7 +115,7 @@ export const PLAYER_FIELDS: Field[] = [
 ];
 
 export const GEO_FIELDS: Field[] = [
-  ['id', 'string', 'The sign’s id, the last part of its page’s address.'],
+  ['id', 'string', 'The sign’s id.'],
   ['geometry.coordinates', 'array', '[longitude, latitude], in that order, as GeoJSON has it.'],
   ['properties.slug', 'string', 'Its name in its address.'],
   ['properties.title', 'string', 'Its title.'],
