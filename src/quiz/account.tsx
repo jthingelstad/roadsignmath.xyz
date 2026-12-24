@@ -12,6 +12,7 @@ import type { Child } from 'hono/jsx';
 import type { ApiOptions } from '../api/app.ts';
 import { LIMITS } from '../api/contract.ts';
 import { ApiError, STATUS, fail } from '../api/errors.ts';
+import { formUpTo } from '../api/input.ts';
 import { newsletterAtSignIn, removeAvatar, removePlayer, setAvatar, updateMe } from '../auth/account.ts';
 import { finishSignIn, signOut, startSignIn, type Viewer } from '../auth/auth.ts';
 import {
@@ -428,10 +429,10 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     if (viewer instanceof Response) return viewer;
     try {
       // The form's own bytes are a little over the photo's; anything far bigger isn't read.
-      const length = Number(c.req.header('content-length'));
-      if (length > LIMITS.photoBytes + 64 * 1024)
-        fail('too_large', `A photo can be at most ${LIMITS.photoBytes / 1024 / 1024} MB`);
-      const photo = (await c.req.parseBody()).photo;
+      // Read only as far as that, whatever Content-Length says or doesn't.
+      const form = await formUpTo(c.req.raw, LIMITS.photoBytes + 64 * 1024);
+      if (!form) return fail('too_large', `A photo can be at most ${LIMITS.photoBytes / 1024 / 1024} MB`);
+      const photo = form.photo;
       if (!(photo instanceof File) || !photo.size) return fail('bad_request', 'Choose a photo first');
       // The same as the app's PUT /me/avatar: checked, squared, without its metadata, and looked at by the moderator.
       await setAvatar(options, viewer.player, photo.type, () => photo.arrayBuffer(), photo.size);
