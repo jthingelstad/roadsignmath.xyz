@@ -402,6 +402,81 @@
       "ok": false,
       "error": "not-true",
       "note": "nor a huge negative one"
+    },
+    {
+      "text": "√2 − √2 = 0",
+      "ok": true,
+      "canonical": "√2 − √2 = 0",
+      "value": "0",
+      "numbers": ["2", "2", "0"],
+      "tex": "\\sqrt{2} - \\sqrt{2} = 0",
+      "note": "a root less itself is nothing"
+    },
+    {
+      "text": "(√2 × √2 − 2) × 5 = 0",
+      "ok": true,
+      "canonical": "(√2 × √2 − 2) × 5 = 0",
+      "value": "0",
+      "numbers": ["2", "2", "2", "5", "0"],
+      "tex": "\\left(\\sqrt{2} \\times \\sqrt{2} - 2\\right) \\times 5 = 0",
+      "note": "rounding of nothing stays nothing when multiplied"
+    },
+    {
+      "text": "8^(1 ÷ 3) = 2",
+      "ok": true,
+      "canonical": "8^(1 ÷ 3) = 2",
+      "value": "2",
+      "numbers": ["8", "1", "3", "2"],
+      "tex": "{8}^{\\frac{1}{3}} = 2",
+      "note": "a cube root"
+    },
+    {
+      "text": "√12 ÷ √3 = 2",
+      "ok": true,
+      "canonical": "√12 ÷ √3 = 2",
+      "value": "2",
+      "numbers": ["12", "3", "2"],
+      "tex": "\\frac{\\sqrt{12}}{\\sqrt{3}} = 2",
+      "note": "a root over a root"
+    },
+    {
+      "text": "√8 ÷ 10^10 = 2 × √2 ÷ 10^10",
+      "ok": true,
+      "canonical": "√8 ÷ 10^10 = 2 × √2 ÷ 10^10",
+      "value": "≈2.82843e-10",
+      "numbers": ["8", "10", "10", "2", "2", "10", "10"],
+      "tex": "\\frac{\\sqrt{8}}{{10}^{10}} = \\frac{2 \\times \\sqrt{2}}{{10}^{10}}",
+      "note": "two tiny sides that agree"
+    },
+    {
+      "text": "√5 ÷ 9999999999 = 0",
+      "ok": false,
+      "error": "not-true",
+      "note": "a tiny side is not nothing"
+    },
+    {
+      "text": "√2 ÷ 10^10 = √3 ÷ 10^10",
+      "ok": false,
+      "error": "not-true",
+      "note": "two tiny sides that differ"
+    },
+    {
+      "text": "1000000000 + √2 = 1000000001 + √2",
+      "ok": false,
+      "error": "not-true",
+      "note": "big sides one apart"
+    },
+    {
+      "text": "√√√√√√√√√√√√√√√√√√√√√√√√√√√√√√35 = √√√√√√√√√√√√√√√√√√√√√√√√√√√√√√82",
+      "ok": false,
+      "error": "too-big",
+      "note": "so many roots that every number looks like 1"
+    },
+    {
+      "text": "1 ÷ (√3 × √3 − 3) = 1",
+      "ok": false,
+      "error": "divide-by-zero",
+      "note": "divide by a nothing made of roots"
     }
   ],
   "numbers_on_sign": [

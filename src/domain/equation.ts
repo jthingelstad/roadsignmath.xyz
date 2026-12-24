@@ -188,7 +188,14 @@ class Parser {
 // ---------------------------------------------------------------------------------------------
 // Values: exact rationals where possible, a float where a root is irrational.
 
-type Value = { exact: true; n: bigint; d: bigint } | { exact: false; v: number };
+/**
+ * An exact rational, or a float with `scale`, the size its rounding is relative to: √2 − √2 is off by
+ * a rounding of √2, not of 0, and √5 ÷ 10000000000 by one of itself.
+ */
+type Value = { exact: true; n: bigint; d: bigint } | { exact: false; v: number; scale: number };
+
+/** How far apart two floats may be, against their scale. A few hundred times a double's own rounding. */
+const TOLERANCE = 1e-13;
 
 class MathError extends Error {
   constructor(
@@ -229,9 +236,22 @@ function toFloat(v: Value): number {
   return Number(n) / Number(d);
 }
 
-function float(v: number): Value {
-  if (!Number.isFinite(v)) throw new MathError('too-big', 'The numbers get too big to check');
-  return { exact: false, v };
+/** A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing. */
+function float(v: number, scale: number): Value {
+  scale = Math.max(scale, Math.abs(v));
+  if (!Number.isFinite(scale) || scale === 0) throw new MathError('too-big', 'The numbers get too big to check');
+  return Math.abs(v) <= TOLERANCE * scale ? rational(0n, 1n) : { exact: false, v, scale };
+}
+
+const scaleOf = (v: Value): number => (v.exact ? Math.abs(toFloat(v)) : v.scale);
+
+/**
+ * A root or power squeezed against 1 has lost the digits that tell it from another (thirty √ before
+ * 35 and before 82), so it can't be checked.
+ */
+function apartFromOne(v: number, scale: number): Value {
+  if (Math.abs(v - 1) < 1e-6) throw new MathError('too-big', 'The numbers get too big to check');
+  return float(v, scale);
 }
 
 function parseNumber(text: string): Value {
@@ -258,7 +278,7 @@ function evaluate(node: Node): Value {
       return evaluate(node.arg);
     case 'neg': {
       const a = evaluate(node.arg);
-      return a.exact ? rational(-a.n, a.d) : float(-a.v);
+      return a.exact ? rational(-a.n, a.d) : float(-a.v, a.scale);
     }
     case 'add':
     case 'sub':
@@ -274,9 +294,16 @@ function evaluate(node: Node): Value {
       }
       const x = toFloat(a);
       const y = toFloat(b);
-      if (node.op === 'div' && Math.abs(y) < 1e-12)
+      const xs = scaleOf(a);
+      const ys = scaleOf(b);
+      if (node.op === 'add') return float(x + y, Math.max(xs, ys));
+      if (node.op === 'sub') return float(x - y, Math.max(xs, ys));
+      // Nothing times or over anything is nothing; every other product here is not.
+      if (node.op === 'div' && b.exact && b.n === 0n)
         throw new MathError('divide-by-zero', 'Something is divided by zero');
-      return float(node.op === 'add' ? x + y : node.op === 'sub' ? x - y : node.op === 'mul' ? x * y : x / y);
+      if ((a.exact && a.n === 0n) || (b.exact && b.n === 0n)) return rational(0n, 1n);
+      if (node.op === 'mul') return float(x * y, Math.max(xs * Math.abs(y), Math.abs(x) * ys));
+      return float(x / y, Math.max(xs / Math.abs(y), (Math.abs(x / y) * ys) / Math.abs(y)));
     }
     case 'sqrt': {
       const a = evaluate(node.arg);
@@ -286,7 +313,8 @@ function evaluate(node: Node): Value {
         const rd = isqrt(a.d);
         if (rn * rn === a.n && rd * rd === a.d) return rational(rn, rd);
       }
-      return float(Math.sqrt(toFloat(a)));
+      const r = Math.sqrt(toFloat(a));
+      return apartFromOne(r, scaleOf(a) / r);
     }
     case 'fact': {
       const a = evaluate(node.arg);
@@ -308,9 +336,22 @@ function evaluate(node: Node): Value {
         if (a.n === 0n && b.n < 0n) throw new MathError('divide-by-zero', 'Something is divided by zero');
         return b.n < 0n ? rational(a.d ** e, a.n ** e) : rational(a.n ** e, a.d ** e);
       }
-      const r = Math.pow(toFloat(a), toFloat(b));
+      const x = toFloat(a);
+      const y = toFloat(b);
+      const r = Math.pow(x, y);
       if (Number.isNaN(r)) throw new MathError('not-real', 'That power has no real answer');
-      return float(r);
+      // 0 and 1 to any power, and anything to the power 0, are exact.
+      if (a.exact && a.n === 0n) {
+        if (y < 0) throw new MathError('divide-by-zero', 'Something is divided by zero');
+        return y === 0 ? rational(1n, 1n) : a;
+      }
+      if (a.exact && a.n === a.d) return a;
+      if (b.exact && b.n === 0n) return rational(1n, 1n);
+      const size = Math.abs(x);
+      return apartFromOne(
+        r,
+        Math.abs(r) * Math.max((Math.abs(y) * scaleOf(a)) / size, Math.abs(Math.log(size)) * scaleOf(b))
+      );
     }
   }
 }
@@ -321,7 +362,7 @@ function equal(a: Value, b: Value): boolean {
   const y = toFloat(b);
   // An exact side beyond the float range can't equal an approximate one, which is always finite.
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-  return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
+  return Math.abs(x - y) <= TOLERANCE * Math.max(scaleOf(a), scaleOf(b));
 }
 
 /** Whether this part of the math comes to an exact value that isn't whole, like 1 ÷ 2. */
