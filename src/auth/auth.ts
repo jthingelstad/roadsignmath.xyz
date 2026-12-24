@@ -40,11 +40,23 @@ export function validEmail(raw: unknown): string | undefined {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined;
 }
 
-/** The network a request came from: the IPv4 address, or an IPv6 /64. */
+/**
+ * The network a request came from: the IPv4 address, or an IPv6 /64. The address is written out
+ * in full first, so one network has one name however its zeros were shortened (`2001:db8:5::1`
+ * and `2001:db8:5:0:a:b:c:d` are the same /64).
+ */
 export function network(ip: string): string {
   if (!ip.includes(':')) return ip;
-  const groups = ip.split('::')[0].split(':');
-  return `${groups.slice(0, 4).join(':')}::/64`;
+  const [head, tail] = ip.toLowerCase().split('%')[0].split('::');
+  const front = head ? head.split(':') : [];
+  const back = tail ? tail.split(':') : [];
+  // An IPv4 tail (::ffff:192.0.2.7) stands for two groups.
+  const backLength = back.length + (back.at(-1)?.includes('.') ? 1 : 0);
+  const groups =
+    tail === undefined ? front : [...front, ...Array(Math.max(0, 8 - front.length - backLength)).fill('0'), ...back];
+  const first = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, ''));
+  while (first.length < 4) first.push('0');
+  return `${first.join(':')}::/64`;
 }
 
 export type SignInLink = (loginId: string, token: string) => string;

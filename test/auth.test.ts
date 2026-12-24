@@ -359,7 +359,16 @@ test("one player's two first names at once leave one handle, and the other name"
 test('networks: IPv4 as is, IPv6 by /64', () => {
   assert.equal(network('192.0.2.7'), '192.0.2.7');
   assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
-  assert.equal(network('2001:db8::1'), '2001:db8::/64');
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0::/64');
+  // One /64 has one name, however the address was shortened or cased.
+  assert.equal(network('2001:db8:5::1'), '2001:db8:5:0::/64');
+  assert.equal(network('2001:DB8:0005:0:a:b:c:d'), '2001:db8:5:0::/64');
+  // Zeros dropped ahead of the fourth group are still part of the network.
+  assert.equal(network('2001:db8::1:2:3:4:5'), '2001:db8:0:1::/64');
+  assert.notEqual(network('2001:db8::1:2:3:4:5'), network('2001:db8::1'));
+  assert.equal(network('::1'), '0:0:0:0::/64');
+  assert.equal(network('::ffff:192.0.2.7'), '0:0:0:0::/64');
+  assert.equal(network('fe80::1%en0'), 'fe80:0:0:0::/64');
 });
 
 test('signing in answers with your badges as you see them, leaving out players you blocked', async () => {
