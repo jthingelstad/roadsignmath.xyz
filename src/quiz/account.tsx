@@ -207,7 +207,9 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     const field = await form(c);
     const to = backTo(field('to'));
     // "Send the email again" names the sign-in it follows, whose row holds the address.
-    const again = field('again') === '1' && field('login') ? await store.getLogin(field('login')) : undefined;
+    // Only the browser that asked may ask again: the sign-in's id alone sends nobody another email.
+    const asked = field('again') === '1' && field('login') ? await store.getLogin(field('login')) : undefined;
+    const again = asked && sameBrowser(asked, signInMark(c)) ? asked : undefined;
     if (field('again') === '1' && field('login') && !again) return go(c, withTo(paths.signin, to));
     const email = again?.email ?? field('email').trim();
     // The math they built on the sign, kept on the sign-in's row (never in a URL), so the code page,
@@ -299,6 +301,10 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     if (!login) {
       const ended = said === 'tries' ? CODE_TROUBLE.tries : 'That sign-in has ended. Sign in again for a new code.';
       return page(c, <SignInPage here={here} error={ended} to={to} />);
+    }
+    // In another browser the page shows nothing of the sign-in: not its address, not carried math.
+    if (!sameBrowser(login, signInMark(c))) {
+      return page(c, <SignInPage here={here} error={CODE_TROUBLE.browser} to={to} />);
     }
     const error = said && said in CODE_TROUBLE ? CODE_TROUBLE[said as keyof typeof CODE_TROUBLE] : undefined;
     const math = login.carry && login.carry.to === to ? login.carry.text : undefined;

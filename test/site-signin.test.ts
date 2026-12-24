@@ -615,6 +615,12 @@ test('open, a sign-in is finished only in the browser that asked for it', async 
   }
   const told = await t.request(`/signin/code?l=${loginId}&said=browser`, { elsewhere: true });
   assert.ok(plain(told.html).includes('Type the code there, or sign in again here.'));
+  assert.ok(!told.html.includes('pat@example.com'), 'the address stays with the browser that asked');
+  assert.ok(!(await t.request(`/signin/code?l=${loginId}`, { elsewhere: true })).html.includes('pat@example.com'));
+  // And "Send the email again" from there sends nothing.
+  const resent = await t.request('/signin', { form: { again: '1', login: loginId }, elsewhere: true });
+  assert.equal(resent.location, '/signin');
+  assert.equal(t.mailer.sent.length, 1);
   assert.equal((await t.store.getLogin(loginId))!.attempts, 0);
   // Nor through the app's API, which carries no mark.
   const api = await t.app.request('/api/v1/auth/verify', {

@@ -11,6 +11,7 @@ import { TOO_QUICK } from '../src/quiz/account.tsx';
 import { SIGN_IN_PAUSE, STAMP_KEPT, formStamp, tooQuick } from '../src/quiz/pause.ts';
 import { MemoryStore } from '../src/store/memory.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 const SITE = 'https://example.test';
 const QUIZ = 'https://quiz.example.test';
@@ -29,6 +30,7 @@ function setup(signInPause: number | 'unset' = SIGN_IN_PAUSE) {
     siteSignInOpen: true,
     ...(signInPause !== 'unset' && { signInPause })
   });
+  const browsers = { site: browserMark(), quiz: browserMark() };
   const request = async (front: 'site' | 'quiz', path: string, form?: Record<string, string>) => {
     const headers: Record<string, string> = { 'X-RSM-Front': front };
     let body: string | undefined;
@@ -37,7 +39,9 @@ function setup(signInPause: number | 'unset' = SIGN_IN_PAUSE) {
       headers.origin = front === 'quiz' ? QUIZ : SITE;
       body = new URLSearchParams(form).toString();
     }
+    browsers[front].send(headers);
     const res = await app.request(path, { method: form ? 'POST' : 'GET', headers, body });
+    browsers[front].keep(res);
     return { res, html: await res.text(), location: res.headers.get('location') };
   };
   return { store, mailer, request };
