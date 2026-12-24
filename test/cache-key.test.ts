@@ -152,7 +152,7 @@ test('the site’s signed-in paths are never cached, take every method and alone
     assert.equal(b.TargetOriginId, 'web');
     assert.equal(b.Compress, true);
     assert.deepEqual(b.AllowedMethods, ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE']);
-    assert.equal(b.ResponseHeadersPolicyId, site.DefaultCacheBehavior.ResponseHeadersPolicyId);
+    assert.deepEqual(b.ResponseHeadersPolicyId, site.DefaultCacheBehavior.ResponseHeadersPolicyId);
     assert.deepEqual(b.FunctionAssociations, site.DefaultCacheBehavior.FunctionAssociations);
     const policy = resources[policyOf(b)]!.Properties.CachePolicyConfig;
     assert.equal(policy.DefaultTTL, 0);
