@@ -1777,8 +1777,10 @@ export const MessagePage: FC<{
   message: string;
   /** The way on, when it is something other than Quiz's home. */
   action?: { href: string; label: string };
-}> = ({ here, player, title, message, action }) => (
-  <Frame here={here} title={title} player={player}>
+  /** Off for a page whose address carries a sign-in link's token (see `Frame`). */
+  count?: boolean;
+}> = ({ here, player, title, message, action, count }) => (
+  <Frame here={here} title={title} player={player} count={count}>
     <div class="stack narrow">
       <h1>{title}</h1>
       <p class="lede">{message}</p>

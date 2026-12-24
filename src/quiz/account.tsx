@@ -161,7 +161,10 @@ export function mountAccount(app: Hono, front: AccountFront): void {
     const login = await store.getLogin(loginId);
     return !!login && !sameBrowser(login, signInMark(c));
   };
-  /** What the email's link says in a browser that didn't ask for it. Nothing is used up. */
+  /**
+   * What the email's link says in a browser that didn't ask for it. Nothing is used up. Never
+   * counted: the page's address can carry the link's token.
+   */
   const otherBrowser = (c: Context) =>
     page(
       c,
@@ -170,6 +173,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
         title="Open this where you started"
         message="This sign-in was started in another browser. Open the link there, or type the email’s code there. Or sign in again here, in this browser."
         action={here.front === 'site' ? { href: paths.signin, label: 'Sign in again' } : undefined}
+        count={false}
       />,
       400
     );
