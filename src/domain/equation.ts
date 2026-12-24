@@ -197,6 +197,10 @@ type Value = { exact: true; n: bigint; d: bigint } | { exact: false; v: number; 
 /** How far apart two floats may be, against their scale. A few hundred times a double's own rounding. */
 const TOLERANCE = 1e-13;
 
+/** Whether two floats are one number as far as they can tell: within their rounding, and within a billionth. */
+const same = (x: number, y: number, scale: number): boolean =>
+  Math.abs(x - y) <= Math.min(TOLERANCE * scale, 1e-9 * Math.max(1, Math.abs(x), Math.abs(y)));
+
 class MathError extends Error {
   constructor(
     readonly code: CheckError,
@@ -236,21 +240,27 @@ function toFloat(v: Value): number {
   return Number(n) / Number(d);
 }
 
-/** A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing. */
+/**
+ * A float result. One within its own rounding of 0 is 0, so √2 × √2 − 2 is exactly nothing. One lost
+ * in the rounding of much bigger numbers, like the √2 left of 10^14 + √2 − 10^14, can't be told from 0.
+ */
 function float(v: number, scale: number): Value {
   scale = Math.max(scale, Math.abs(v));
   if (!Number.isFinite(scale) || scale === 0) throw new MathError('too-big', 'The numbers get too big to check');
-  return Math.abs(v) <= TOLERANCE * scale ? rational(0n, 1n) : { exact: false, v, scale };
+  if (same(v, 0, scale)) return rational(0n, 1n);
+  if (Math.abs(v) <= TOLERANCE * scale) throw new MathError('too-big', 'The numbers get too big to check');
+  return { exact: false, v, scale };
 }
 
 const scaleOf = (v: Value): number => (v.exact ? Math.abs(toFloat(v)) : v.scale);
 
 /**
  * A root or power squeezed against 1 has lost the digits that tell it from another (thirty √ before
- * 35 and before 82), so it can't be checked.
+ * 35 and before 82), so it can't be checked. One of a number that was 1 already, like √(√2 ÷ √2), can.
  */
-function apartFromOne(v: number, scale: number): Value {
-  if (Math.abs(v - 1) < 1e-6) throw new MathError('too-big', 'The numbers get too big to check');
+function apartFromOne(v: number, scale: number, of: Value): Value {
+  if (Math.abs(v - 1) < 1e-6 && !same(toFloat(of), 1, scaleOf(of)))
+    throw new MathError('too-big', 'The numbers get too big to check');
   return float(v, scale);
 }
 
@@ -314,7 +324,7 @@ function evaluate(node: Node): Value {
         if (rn * rn === a.n && rd * rd === a.d) return rational(rn, rd);
       }
       const r = Math.sqrt(toFloat(a));
-      return apartFromOne(r, scaleOf(a) / r);
+      return apartFromOne(r, scaleOf(a) / r, a);
     }
     case 'fact': {
       const a = evaluate(node.arg);
@@ -350,7 +360,8 @@ function evaluate(node: Node): Value {
       const size = Math.abs(x);
       return apartFromOne(
         r,
-        Math.abs(r) * Math.max((Math.abs(y) * scaleOf(a)) / size, Math.abs(Math.log(size)) * scaleOf(b))
+        Math.abs(r) * Math.max((Math.abs(y) * scaleOf(a)) / size, Math.abs(Math.log(size)) * scaleOf(b)),
+        a
       );
     }
   }
@@ -362,7 +373,7 @@ function equal(a: Value, b: Value): boolean {
   const y = toFloat(b);
   // An exact side beyond the float range can't equal an approximate one, which is always finite.
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-  return Math.abs(x - y) <= TOLERANCE * Math.max(scaleOf(a), scaleOf(b));
+  return same(x, y, Math.max(scaleOf(a), scaleOf(b)));
 }
 
 /** Whether this part of the math comes to an exact value that isn't whole, like 1 ÷ 2. */

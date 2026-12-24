@@ -477,6 +477,36 @@
       "ok": false,
       "error": "divide-by-zero",
       "note": "divide by a nothing made of roots"
+    },
+    {
+      "text": "√(√2 ÷ √2) = 1",
+      "ok": true,
+      "canonical": "√(√2 ÷ √2) = 1",
+      "value": "1",
+      "numbers": ["2", "2", "1"],
+      "tex": "\\sqrt{\\frac{\\sqrt{2}}{\\sqrt{2}}} = 1",
+      "note": "a root of what is already 1"
+    },
+    {
+      "text": "(√2 ÷ √2)^2 = 1",
+      "ok": true,
+      "canonical": "(√2 ÷ √2)^2 = 1",
+      "value": "1",
+      "numbers": ["2", "2", "2", "1"],
+      "tex": "{\\left(\\frac{\\sqrt{2}}{\\sqrt{2}}\\right)}^{2} = 1",
+      "note": "a power of what is already 1"
+    },
+    {
+      "text": "(10^14 + √2) − 10^14 = 0",
+      "ok": false,
+      "error": "too-big",
+      "note": "a root lost beside a huge number is not nothing"
+    },
+    {
+      "text": "(10^12 + √2) − 10^12 = 1.4",
+      "ok": false,
+      "error": "not-true",
+      "note": "nor is what is left of it any number near it"
     }
   ],
   "numbers_on_sign": [
