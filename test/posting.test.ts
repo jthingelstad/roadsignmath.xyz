@@ -732,6 +732,39 @@ test('deleting an account credits the poster of a sign that named only them', as
   );
 });
 
+test('an account deletion a busy sign refuses leaves no trace of the ways it took', async () => {
+  const t = await setup();
+  const { body: posted } = await t.post();
+  const cy = (await t.store.allPlayers()).find((p) => p.handle === 'cy')!;
+  assert.equal(
+    (await t.call('POST', `/signs/${posted.id}/ways`, { as: 'cy', body: { text: '19 − 7 = 12' } })).res.status,
+    201
+  );
+  const before = (await t.store.getSign(posted.id))!;
+  await t.store.updateSign(posted.id, {
+    finders: [...before.finders, { playerId: cy.id, name: cy.name, role: 'found' }]
+  });
+  const summary = async () => {
+    const sign = (await t.store.getSign(posted.id))!;
+    const ways = await t.store.listWays(posted.id);
+    assert.equal(sign.wayCount, ways.length);
+    assert.equal(sign.firstWay?.playerId, ways[0]?.playerId);
+    assert.ok(!ways.some((w) => w.playerId === cy.id));
+  };
+  await t.store.lease(`finders:${posted.id}`, 'someone-else', 60);
+  assert.equal((await t.call('DELETE', '/me', { as: 'cy' })).res.status, 409);
+  await summary();
+  // A try that stopped before the sign was brought up to date is made good by the next.
+  await t.store.updateSign(posted.id, {
+    wayCount: 9,
+    firstWay: { text: '19 − 7 = 12', value: '12', playerId: cy.id }
+  });
+  await t.store.endLease(`finders:${posted.id}`, 'someone-else');
+  assert.equal((await t.call('DELETE', '/me', { as: 'cy' })).res.status, 204);
+  await summary();
+  assert.ok(!(await t.store.getSign(posted.id))!.finders.some((f) => f.playerId === cy.id));
+});
+
 test('a kept report is answered once per player', async () => {
   const t = await setup();
   const { body: posted } = await t.post();

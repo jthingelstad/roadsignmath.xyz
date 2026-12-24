@@ -364,14 +364,17 @@ async function deleteEverything(
     for (const coFind of await store.listCoFinds(sign.id)) {
       if (coFind.playerId === player.id || gone.has(coFind.wayId)) await store.deleteCoFind(coFind);
     }
+    // Before the finder's lease, which can refuse, and also when a try before this one took their
+    // ways and stopped here: the sign must not go on showing a way that is gone.
+    const left = theirs.length ? await store.listWays(sign.id) : ways;
+    if (theirs.length || sign.wayCount !== left.length || sign.firstWay?.playerId === player.id) {
+      await store.updateSign(sign.id, {
+        wayCount: left.length,
+        firstWay: left[0] ? { text: left[0].text, value: left[0].value, playerId: left[0].playerId } : null
+      });
+    }
     // A sign that credits only them keeps a finder: its poster.
     if (sign.finders.some((f) => f.playerId === player.id)) await dropFinder(store, player.id, sign.id);
-    if (!theirs.length) continue;
-    const left = await store.listWays(sign.id);
-    await store.updateSign(sign.id, {
-      wayCount: left.length,
-      firstWay: left[0] ? { text: left[0].text, value: left[0].value, playerId: left[0].playerId } : null
-    });
   }
   // Their reports of other players; reports of them go with their own rows in deletePlayer.
   for (const other of await store.allPlayers()) {
