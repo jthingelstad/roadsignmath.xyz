@@ -738,7 +738,8 @@ Resources:
   # session cookie (rsm_quiz, HttpOnly, src/quiz/session.ts) is in the key with every query
   # string, so even that second is never shared between players. The cookie and the query reach
   # the server through the key. The site's signed-in paths use it too, with the shared sign-in
-  # cookie (rsm_session, for the domain and its names) beside Quiz's own.
+  # cookie (rsm_session, for the domain and its names) beside Quiz's own. rsm_signin is the mark of
+  # the browser that asked for a sign-in (src/quiz/session.ts), read where the sign-in is finished.
   QuizCachePolicy:
     Type: AWS::CloudFront::CachePolicy
     Properties:
@@ -754,7 +755,7 @@ Resources:
           HeadersConfig: { HeaderBehavior: none }
           CookiesConfig:
             CookieBehavior: whitelist
-            Cookies: [rsm_quiz, rsm_session]
+            Cookies: [rsm_quiz, rsm_session, rsm_signin]
           QueryStringsConfig: { QueryStringBehavior: all }
 
   # What Quiz's pages read beyond the key: the form's type, the answer wanted, the Origin a write

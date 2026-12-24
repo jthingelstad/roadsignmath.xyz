@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
-import { COOKIE, MARKER_COOKIE, SESSION_COOKIE } from '../src/quiz/session.ts';
+import { COOKIE, MARKER_COOKIE, SESSION_COOKIE, SIGNIN_COOKIE } from '../src/quiz/session.ts';
 import { ACCOUNT_PATHS } from '../src/web/account.tsx';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -133,7 +133,10 @@ test('Quiz keeps forwarding every query string and its cookie, caches nothing an
   assert.equal(key.EnableAcceptEncodingGzip, true);
   assert.equal(key.EnableAcceptEncodingBrotli, true);
   assert.equal(key.QueryStringsConfig.QueryStringBehavior, 'all');
-  assert.deepEqual(key.CookiesConfig, { CookieBehavior: 'whitelist', Cookies: [COOKIE, SESSION_COOKIE] });
+  assert.deepEqual(key.CookiesConfig, {
+    CookieBehavior: 'whitelist',
+    Cookies: [COOKIE, SESSION_COOKIE, SIGNIN_COOKIE]
+  });
   const request = resources[quiz.OriginRequestPolicyId.Ref]!.Properties.OriginRequestPolicyConfig;
   assert.equal(request.QueryStringsConfig.QueryStringBehavior, 'all');
 });
