@@ -122,7 +122,8 @@ back as they are.
 4. **The alerts queue** (an account change outside a deploy, so the owner's go): add
    `arn:aws:sns:us-east-1:<account>:roadsignmath-xyz-alarms` to the `aws:SourceArn` list in the
    `projects-ops-alerts` queue policy, and to its table in projects-sysadmin's
-   `docs/OPERATIONS.md`. Until then the alarms fire but their messages are dropped.
+   `docs/OPERATIONS.md`. (Done. Since 2026-11-03 the stack has no alarms, so nothing
+   publishes to the topic; it is kept so a watch could use it again.)
    `Approved: add the roadsignmath-xyz-alarms topic to the projects-ops-alerts queue policy`
 5. **The first release** (the owner's go): `./deploy.sh` from a clean, green main on the Mac.
    It creates the stack (the certificate waits for its DNS validation, usually a few minutes,
