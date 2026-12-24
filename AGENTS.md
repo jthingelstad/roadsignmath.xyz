@@ -193,7 +193,13 @@ it too, since TTL deletes late. `test/docs.test.ts` checks this table against
   Back to observe is `TURNSTILE_MODE=observe ./deploy.sh`; a release keeps the mode it finds. If a
   day's log shows people refused and no pass, go back to observe first and ask after. "Send
   the email again" is neither checked nor paused. `/privacy` names Turnstile. The app's
-  `POST /auth/start` is unchanged. A try at the
+  `POST /auth/start` is unchanged. **The limits are the one sign-in standard** (`LIMITS` in
+  `src/auth/auth.ts`; Jamie, 2026-12-24: "I dont' want unique signin limit enforcement per"), the
+  same in Elixir, Thingy, Release Notes and the thingelstad.com MCP: never change one here alone.
+  Sign-in emails an hour: 5 to an address from one network (an IPv4 address or an IPv6 /64), 20 to
+  that address in all, 20 from one network, and 200 to addresses with no player. A +tag, and dots at
+  Gmail, count as the same address. Wrong codes a day for an address: 20 from one network, 100 from
+  everywhere; then no code is looked at, but the emailed link still works. A try at the
   code is counted before the code is compared, in one conditional write, so five is the most a
   login ever gets however the guesses arrive. **A sign-in the website or Quiz starts is finished
   only in the browser that asked** (Jamie, 2026-12-24: "Approved: tie a Road Sign Math sign-in link

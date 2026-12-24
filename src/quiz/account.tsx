@@ -90,6 +90,7 @@ export const sentence = (message: string) =>
 /** What went wrong with a code, in words for the code page (`said=` on its address). */
 const CODE_TROUBLE = {
   tries: 'Too many tries. Sign in again for a new code.',
+  day: 'Too many wrong codes today. Use the link in the email, or try again tomorrow.',
   format: 'Type the 6-digit code from the email.',
   wrong: 'That code didn’t work. Check the newest email, or send it again.',
   browser: 'This sign-in was started in another browser. Type the code there, or sign in again here.'
@@ -100,7 +101,7 @@ type CodeSaid = 'sent' | keyof typeof CODE_TROUBLE;
 
 function codeTrouble(err: ApiError): CodeSaid {
   if (err.message === OTHER_BROWSER) return 'browser';
-  if (err.code === 'rate_limited') return 'tries';
+  if (err.code === 'rate_limited') return 'day';
   if (err.code === 'bad_request') return 'format';
   return 'wrong';
 }
@@ -333,7 +334,7 @@ export function mountAccount(app: Hono, front: AccountFront): void {
   async function finish(c: Context, input: { loginId: string; code?: string; token?: string }, to?: string) {
     // Read before signing in uses the row up. A wrong code leaves it, math and all.
     const login = input.loginId ? await store.getLogin(input.loginId) : undefined;
-    const done = await finishSignIn(store, { ...input, mark: signInMark(c) }, mailFront);
+    const done = await finishSignIn(store, { ...input, mark: signInMark(c) }, mailFront, clientIp(c));
     // A new player joins the newsletter, as in the app (Jamie, 2026-11-07).
     await newsletterAtSignIn({ store, newsletter: options.newsletter }, done, mailFront);
     remember(c, jar, done.token, done.player);

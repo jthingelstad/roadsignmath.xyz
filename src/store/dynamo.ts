@@ -604,6 +604,11 @@ export class DynamoStore implements Store {
     return (out.Attributes as { count: number }).count;
   }
 
+  async count(key: string, seconds: number, now: number): Promise<number> {
+    const row = (await this.get(`LIMIT#${key}`, String(now - (now % seconds)))) as { count?: number } | undefined;
+    return row?.count ?? 0;
+  }
+
   async putUpload(upload: Upload): Promise<void> {
     await this.put(`PLAYER#${upload.playerId}`, `UPLOAD#${upload.photoId}`, 'upload', upload);
   }

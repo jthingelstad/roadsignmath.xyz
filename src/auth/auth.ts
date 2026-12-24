@@ -18,8 +18,21 @@ export const MAX_CODE_ATTEMPTS = 5;
 export const SESSION_IDLE = 180 * 86400;
 export const SESSION_TOUCH = 86400;
 
-/** Sign-in emails an hour: to one address, from one network, and in all. Wrong codes a day per address. */
-export const LIMITS = { address: 5, network: 20, total: 200, wrongCodesADay: 20 } as const;
+/**
+ * The one sign-in standard (Jamie, 2026-12-24), the same numbers in every product that emails a
+ * code: change them everywhere or nowhere. Sign-in emails an hour: to one address from one network
+ * (`place`), to one address from everywhere, from one network to any address, and in all to
+ * addresses with no player yet. Wrong codes a day for one address: from one network, and from
+ * everywhere.
+ */
+export const LIMITS = {
+  place: 5,
+  address: 20,
+  network: 20,
+  newAddresses: 200,
+  wrongPerPlace: 20,
+  wrongPerAddress: 100
+} as const;
 
 const HOUR = 3600;
 const DAY = 86400;
@@ -59,6 +72,20 @@ export function network(ip: string): string {
   return `${first.join(':')}::/64`;
 }
 
+const GMAIL = new Set(['gmail.com', 'googlemail.com']);
+
+/**
+ * The address the email limits count: without a +tag and, at Gmail, without dots, because every one
+ * of those reaches the same inbox.
+ */
+export function limitAddress(email: string): string {
+  const at = email.lastIndexOf('@');
+  const domain = GMAIL.has(email.slice(at + 1)) ? 'gmail.com' : email.slice(at + 1);
+  const local = email.slice(0, at);
+  const bare = local.split('+')[0] || local;
+  return `${domain === 'gmail.com' ? bare.replaceAll('.', '') || bare : bare}@${domain}`;
+}
+
 /** What a sign-in started in one browser says when another tries to finish it. */
 export const OTHER_BROWSER = 'This sign-in was started in another browser. Finish it there, or sign in again here.';
 
@@ -91,11 +118,17 @@ export async function startSignIn(
   const email = validEmail(rawEmail) ?? fail('bad_request', 'email must be an email address');
   const now = nowSeconds();
   const later = 'Too many sign-in emails for now. Try again in an hour.';
-  // The network first: a network over its limit uses up no address's allowance, so it can't
-  // starve the address's owner of their own sign-in emails.
-  await limit(deps.store, `network:${network(ip)}`, LIMITS.network, HOUR, now, later);
-  await limit(deps.store, `address:${emailHash(email)}`, LIMITS.address, HOUR, now, later);
-  await limit(deps.store, 'total', LIMITS.total, HOUR, now, later);
+  // The narrowest first: a network over its limit uses up no address's allowance, and one that asks
+  // for someone else's address spends its own five of it, not the owner's. Only an address with no
+  // player counts toward the total, so made-up addresses can't keep a player from signing in.
+  const from = network(ip);
+  const inbox = emailHash(limitAddress(email));
+  await limit(deps.store, `network:${from}`, LIMITS.network, HOUR, now, later);
+  await limit(deps.store, `place:${inbox}:${from}`, LIMITS.place, HOUR, now, later);
+  await limit(deps.store, `address:${inbox}`, LIMITS.address, HOUR, now, later);
+  if (!(await deps.store.playerIdForEmail(email))) {
+    await limit(deps.store, 'new', LIMITS.newAddresses, HOUR, now, later);
+  }
 
   const token = randomBytes(32).toString('base64url');
   const code = randomInt(1_000_000).toString().padStart(6, '0');
@@ -150,7 +183,8 @@ async function playerFor(store: Store, email: string, now: number): Promise<{ pl
 export async function finishSignIn(
   store: Store,
   input: { loginId?: unknown; code?: unknown; token?: unknown; mark?: unknown },
-  via: SignInFront
+  via: SignInFront,
+  ip: string
 ): Promise<{ token: string; player: Player; isNew: boolean }> {
   if (typeof input.loginId !== 'string') fail('bad_request', 'login_id is required');
   const hasCode = typeof input.code === 'string';
@@ -169,12 +203,23 @@ export async function finishSignIn(
   // the sign-in stays for its own browser.
   if (!sameBrowser(login, input.mark)) fail('unauthorized', OTHER_BROWSER);
   if (!hasToken) {
+    // Wrong codes are also counted over the day, for the address from this network and from
+    // everywhere. At either limit no code is looked at, right or wrong; the emailed link still works.
+    const address = emailHash(login.email);
+    const place = `wrong:${address}:${network(ip)}`;
+    if (
+      (await store.count(place, DAY, now)) >= LIMITS.wrongPerPlace ||
+      (await store.count(`wrong:${address}`, DAY, now)) >= LIMITS.wrongPerAddress
+    ) {
+      fail('rate_limited', 'Too many wrong codes today. Use the link in the email, or try again tomorrow.');
+    }
     // A try is counted before the code is looked at, and only while the login has tries left:
     // however many guesses arrive at once, no more than MAX_CODE_ATTEMPTS are ever compared.
     const attempts = (await store.addLoginAttempt(login.id, MAX_CODE_ATTEMPTS)) ?? fail('unauthorized', expired);
     if (!same(sha256(input.code as string), login.codeHash)) {
-      const wrongToday = await store.bump(`wrong:${emailHash(login.email)}`, DAY, now);
-      if (attempts >= MAX_CODE_ATTEMPTS || wrongToday > LIMITS.wrongCodesADay) {
+      await store.bump(place, DAY, now);
+      await store.bump(`wrong:${address}`, DAY, now);
+      if (attempts >= MAX_CODE_ATTEMPTS) {
         await store.deleteLogin(login.id);
         fail('unauthorized', 'Too many wrong codes. Ask for a new one.');
       }
