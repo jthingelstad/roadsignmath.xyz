@@ -346,6 +346,7 @@ function evaluate(node: Node): Value {
         if (a.n === 0n && b.n < 0n) throw new MathError('divide-by-zero', 'Something is divided by zero');
         return b.n < 0n ? rational(a.d ** e, a.n ** e) : rational(a.n ** e, a.d ** e);
       }
+      if (b.exact && b.n === b.d) return a;
       const x = toFloat(a);
       const y = toFloat(b);
       const r = Math.pow(x, y);
