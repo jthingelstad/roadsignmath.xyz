@@ -20,6 +20,9 @@ us-east-1:
   ([`src/edge-cache.ts`](../src/edge-cache.ts)). The API's public reads are kept a minute. The
   cache key holds only the query parameters the pages and the API read; Quiz keeps nothing but is
   compressed at the edge. `/p/*` is the shown photos, from the photo bucket, cached for a year.
+  Every answer from both distributions carries the security headers and, since 2026-12-24, a
+  Content-Security-Policy (`SecurityHeaders` in the template): a page loads only from itself and
+  the hosts named there, so a new embed needs its host added first.
 - **The table** (`roadsignmath-xyz`): one DynamoDB table, on demand, with point-in-time
   recovery, deletion protection and a TTL on `expiresAt`. A stack delete keeps it.
 - **The photo bucket**: versioned and private. CloudFront reads `p/` only. Uploads nobody posted

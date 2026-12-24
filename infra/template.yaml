@@ -455,6 +455,52 @@ Resources:
         QueryStringsConfig: { QueryStringBehavior: none }
 
   # www.roadsignmath.xyz answers with a permanent redirect to the same path on the apex.
+  # The headers AWS's managed SecurityHeadersPolicy sent until 2026-12-24 (HSTS, nosniff, frame
+  # SAMEORIGIN, referrer policy, the old XSS filter line), with the same overrides, plus a
+  # Content-Security-Policy: what a page may load and from where. The pages keep their scripts and
+  # styles inline, so it does not stop an injected inline script; it does stop one loaded from
+  # elsewhere, a changed <base>, a plugin, a form posting to another site and calls to a host not
+  # named here. The outside hosts are cdnjs (the home map's Leaflet), Turnstile (script, frame and
+  # its own calls), Tinylytics (script and hits) and Google Fonts; images may come from any https
+  # host (map tiles, and Quiz reads the site's), from data: and from blob: (the photo a player
+  # picks on /post). A new embed needs its host added here first. Both distributions use it.
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-security-headers"
+        Comment: Security headers and the Content-Security-Policy for the site and Quiz
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: false
+            ContentSecurityPolicy: >-
+              default-src 'self';
+              script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://tinylytics.app;
+              style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com;
+              font-src 'self' https://fonts.gstatic.com;
+              img-src 'self' data: blob: https:;
+              connect-src 'self' https://tinylytics.app https://challenges.cloudflare.com;
+              frame-src https://challenges.cloudflare.com;
+              object-src 'none';
+              base-uri 'self';
+              form-action 'self';
+              frame-ancestors 'self'
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: SAMEORIGIN
+            Override: false
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: false
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            Override: false
+          XSSProtection:
+            Protection: true
+            ModeBlock: true
+            Override: false
+
   WwwRedirectFunction:
     Type: AWS::CloudFront::Function
     Properties:
@@ -527,8 +573,8 @@ Resources:
           Compress: true
           CachePolicyId: !Ref WebCachePolicy
           OriginRequestPolicyId: !Ref WebRequestPolicy
-          # Managed SecurityHeadersPolicy: HSTS, nosniff, frame DENY, referrer policy.
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          # SecurityHeaders, above: the managed policy's headers plus a Content-Security-Policy.
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -541,7 +587,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref ApiCachePolicy
             OriginRequestPolicyId: !Ref WebRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -554,7 +600,7 @@ Resources:
             CachedMethods: [GET, HEAD]
             Compress: false
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -571,7 +617,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -583,7 +629,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -595,7 +641,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -607,7 +653,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -619,7 +665,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -631,7 +677,7 @@ Resources:
             Compress: true
             CachePolicyId: !Ref QuizCachePolicy
             OriginRequestPolicyId: !Ref QuizRequestPolicy
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt WwwRedirectFunction.FunctionMetadata.FunctionARN
@@ -758,7 +804,7 @@ Resources:
           Compress: true
           CachePolicyId: !Ref QuizCachePolicy
           OriginRequestPolicyId: !Ref QuizRequestPolicy
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
 
   # Quiz's access log, the same fields as the site's (no client IP, no query string).
   QuizAccessLogs:
