@@ -3,7 +3,7 @@
 
 import { badge, type Badge, type Earned } from '../domain/badges.ts';
 import { texOf } from '../domain/equation.ts';
-import type { CoFind, Player, Sign, Way } from '../domain/types.ts';
+import type { CoFind, Finder, Player, Sign, Way } from '../domain/types.ts';
 
 export type Urls = {
   /** The site's origin, "https://roadsignmath.xyz". */
@@ -53,6 +53,20 @@ export const visibleTo =
 export const byNewest = (a: Sign, b: Sign): number => b.postedAt.localeCompare(a.postedAt) || b.id.localeCompare(a.id);
 
 export type People = Map<string, Player>;
+
+/**
+ * A finder's name as it is now: a player's own, so a new name shows on every sign they're on, or
+ * the name typed for someone who doesn't play. The name kept on the sign stands in for a player
+ * who isn't there to read.
+ */
+export const finderName = (people: People, f: Finder): string =>
+  (f.playerId !== undefined && people.get(f.playerId)?.name) || f.name;
+
+/** The sign with its finders under the names they have now. */
+export const withFinderNames = (people: People, sign: Sign): Sign => ({
+  ...sign,
+  finders: sign.finders.map((f) => ({ ...f, name: finderName(people, f) }))
+});
 
 /**
  * Hearts as one reader sees them: every sign's count by path (missing when the counts can't be
@@ -109,7 +123,11 @@ export function signSummary(
       why: n.why ?? null,
       box: n.box ?? null
     })),
-    finders: sign.finders.map((f) => ({ name: f.name, handle: handleOf(people, f.playerId), role: f.role })),
+    finders: sign.finders.map((f) => ({
+      name: finderName(people, f),
+      handle: handleOf(people, f.playerId),
+      role: f.role
+    })),
     first_way: first ? { text: first.text, tex: texOf(first.text) ?? null, value: first.value } : null,
     way_count: sign.wayCount,
     ...heartsOf(hearts, sign),
@@ -181,7 +199,7 @@ export function pinView(urls: Urls, people: People, sign: Sign, hearts: HeartVie
     place_label: sign.place.label,
     found_on: sign.foundOn,
     numbers: sign.numbers.map((n) => n.value),
-    finders: sign.finders.map((f) => ({ name: f.name, handle: handleOf(people, f.playerId) })),
+    finders: sign.finders.map((f) => ({ name: finderName(people, f), handle: handleOf(people, f.playerId) })),
     thumb_url: photo ? (isPublic(sign) ? photoUrl : heldPhotoUrl)(urls, photo.id, 'thumb') : null,
     ...heartsOf(hearts, sign)
   };

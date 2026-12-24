@@ -10,7 +10,7 @@ import type { Player, Sign, SignNumber, Way } from '../domain/types.ts';
 import { LIMITS } from '../api/contract.ts';
 import { BIO_MAX, HOME_MAX, NAME_MAX, WEBSITE_MAX } from '../auth/account.ts';
 import { turnstileAction } from '../auth/turnstile.ts';
-import { photoUrl, playerUrl, signPath, signUrl, websiteHost, type People } from '../api/views.ts';
+import { finderName, photoUrl, playerUrl, signPath, signUrl, websiteHost, type People } from '../api/views.ts';
 import { BRAND_VERSION, LOCKUP_SIZE } from '../web/brand.ts';
 import { BADGE_STYLE, BadgeCards, type BadgeView } from '../web/badges.tsx';
 import { Page, centralDay, longDay } from '../web/layout.tsx';
@@ -535,7 +535,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 const names = (list: string[]) =>
   list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 
-const finderNames = (sign: Sign) => names(sign.finders.map((f) => f.name));
+const finderNames = (sign: Sign, people: People) => names(sign.finders.map((f) => finderName(people, f)));
 
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const countWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
@@ -1196,7 +1196,7 @@ export const WaysPage: FC<{
           <p class="meta">
             {sign.title}
             <Sep />
-            Found by {finderNames(sign)}
+            Found by {finderNames(sign, people)}
           </p>
         </div>
         {ways.length ? (
@@ -1310,7 +1310,7 @@ export const FoundPage: FC<{
           <p class="lede">
             {firstName(poster.name)} spotted the sign and posted it without the math. You found it. The sign now reads{' '}
             <b>
-              Found by {finderNames(sign)}
+              Found by {finderNames(sign, people)}
               <Sep />
               first way by {me}
             </b>
