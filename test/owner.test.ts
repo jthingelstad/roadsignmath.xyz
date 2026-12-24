@@ -569,6 +569,9 @@ test('merge-signs --to live makes one sign, moves ways, finders, hearts and phot
   const site = await app.request('/signs/exit-seven-again?view=map');
   assert.equal(site.status, 301);
   assert.equal(site.headers.get('location'), '/signs/exit-seven?view=map');
+  const shouted = await app.request('/signs/Exit-Seven-Again');
+  assert.equal(shouted.status, 301);
+  assert.equal(shouted.headers.get('location'), '/signs/exit-seven');
   const api = await app.request('/api/v1/signs/exit-seven-again');
   assert.equal(api.status, 301);
   assert.equal(api.headers.get('location'), '/api/v1/signs/exit-seven');

@@ -71,9 +71,11 @@ const SIGN_ADDRESS = /^(\/api\/v1)?\/signs\/([^/]+)(\/.*)?$/;
 export function mergedSlugs(store: Store): MiddlewareHandler {
   /** The kept sign's address for this request, when its key is a merged sign's old slug. */
   const movedAddress = async (match: RegExpExecArray): Promise<string | undefined> => {
-    const key = match[2];
+    // A slug is found in any case, as a live sign's is.
+    const key = match[2]?.toLowerCase();
     if (!key || !/^[a-z0-9-]+$/.test(key)) return undefined;
-    const held = await store.slugHolder(key).catch(() => undefined);
+    // A read that fails is an error, never "not merged": that 404 would be kept at the edge for a day.
+    const held = await store.slugHolder(key);
     if (!held?.movedFrom) return undefined;
     const sign = await store.getSign(held.signId);
     if (!sign || !isPublic(sign) || sign.slug === key) return undefined;

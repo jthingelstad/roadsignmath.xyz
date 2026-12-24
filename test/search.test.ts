@@ -32,6 +32,15 @@ test('a number matches one of the sign’s numbers, or stands on its own in the 
   assert.ok(!matches(sign, '335'));
 });
 
+test('a number may be typed with its commas, and a comma between numbers still parts them', () => {
+  const big = { title: 'Mile sign', numbers: [{ value: '1000' }, { value: '12345678' }] };
+  assert.ok(matches(big, '1,000'));
+  assert.ok(matches(big, '1000'));
+  assert.ok(matches(big, '12,345,678'));
+  assert.ok(!matches(big, '10,00'));
+  assert.ok(matches(sign, '7,90'));
+});
+
 test('an empty query, or one of only punctuation, matches nothing', () => {
   assert.ok(!matches(sign, ''));
   assert.ok(!matches(sign, '  - . '));
