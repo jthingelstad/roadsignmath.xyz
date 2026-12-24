@@ -59,11 +59,32 @@ export function network(ip: string): string {
   return `${first.join(':')}::/64`;
 }
 
+/** What a sign-in started in one browser says when another tries to finish it. */
+export const OTHER_BROWSER = 'This sign-in was started in another browser. Finish it there, or sign in again here.';
+
+/**
+ * Whether a request may finish a sign-in: any may when the sign-in has no mark (the app's), else
+ * only one that carries the mark of the browser that asked.
+ */
+export function sameBrowser(login: Pick<Login, 'markHash'>, mark: unknown): boolean {
+  return !login.markHash || (typeof mark === 'string' && same(sha256(mark), login.markHash));
+}
+
 export type SignInLink = (loginId: string, token: string) => string;
 
-/** Sends the link and code. The answer is the same whether or not the address has an account. */
+/**
+ * Sends the link and code. The answer is the same whether or not the address has an account.
+ * `mark` is the asking browser's (the website and Quiz): only a request that carries it can finish.
+ */
 export async function startSignIn(
-  deps: { store: Store; mailer: Mailer; link: SignInLink; front?: SignInFront; carry?: Login['carry'] },
+  deps: {
+    store: Store;
+    mailer: Mailer;
+    link: SignInLink;
+    front?: SignInFront;
+    carry?: Login['carry'];
+    mark?: string;
+  },
   rawEmail: unknown,
   ip: string
 ): Promise<{ loginId: string; expiresIn: number }> {
@@ -85,6 +106,7 @@ export async function startSignIn(
     codeHash: sha256(code),
     attempts: 0,
     ...(deps.carry && { carry: deps.carry }),
+    ...(deps.mark && { markHash: sha256(deps.mark) }),
     createdAt: new Date(now * 1000).toISOString(),
     expiresAt: now + LOGIN_TTL
   };
@@ -127,7 +149,7 @@ async function playerFor(store: Store, email: string, now: number): Promise<{ pl
 /** Checks the link token or the code and returns a new token, making the player on first sign-in. */
 export async function finishSignIn(
   store: Store,
-  input: { loginId?: unknown; code?: unknown; token?: unknown },
+  input: { loginId?: unknown; code?: unknown; token?: unknown; mark?: unknown },
   via: SignInFront
 ): Promise<{ token: string; player: Player; isNew: boolean }> {
   if (typeof input.loginId !== 'string') fail('bad_request', 'login_id is required');
@@ -141,7 +163,12 @@ export async function finishSignIn(
   const now = nowSeconds();
   if (hasToken) {
     if (!same(sha256(input.token as string), login.tokenHash)) fail('unauthorized', expired);
-  } else {
+  }
+  // A sign-in the website or Quiz started is finished only in the browser that asked: a link or a
+  // code that reached someone else is no use to them. Said before a try at the code is counted, and
+  // the sign-in stays for its own browser.
+  if (!sameBrowser(login, input.mark)) fail('unauthorized', OTHER_BROWSER);
+  if (!hasToken) {
     // A try is counted before the code is looked at, and only while the login has tries left:
     // however many guesses arrive at once, no more than MAX_CODE_ATTEMPTS are ever compared.
     const attempts = (await store.addLoginAttempt(login.id, MAX_CODE_ATTEMPTS)) ?? fail('unauthorized', expired);

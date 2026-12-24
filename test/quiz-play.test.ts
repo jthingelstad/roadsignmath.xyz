@@ -26,6 +26,7 @@ import { MODERATOR_CALLS } from '../src/posting/posting.ts';
 import { addPlayer, nowSeconds } from '../src/store/store.ts';
 import { ada, ben, sign, way } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 const SITE = 'https://example.test';
 const S1 = '01JS0000000000000000000001';
@@ -81,6 +82,7 @@ async function setup() {
       postedAt: '2026-01-11T12:00:00.000Z'
     })
   );
+  const browser = browserMark();
   const quiz = async (
     path: string,
     init: {
@@ -91,11 +93,14 @@ async function setup() {
       as?: string;
       cookie?: string;
       origin?: string | null;
+      /** Sent from another browser than the one the helper has been: without its sign-in mark. */
+      elsewhere?: boolean;
     } = {}
   ) => {
     const headers: Record<string, string> = { 'X-RSM-Front': 'quiz' };
     const cookie = init.cookie ?? (init.as ? `rsm_quiz=${tokens[init.as]}` : undefined);
     if (cookie) headers.cookie = cookie;
+    if (!init.elsewhere) browser.send(headers);
     let body: string | FormData | undefined;
     if (init.form) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -107,6 +112,7 @@ async function setup() {
       headers,
       body
     });
+    if (!init.elsewhere) browser.keep(res);
     return { res, html: await res.text(), location: res.headers.get('location') };
   };
   return { app, store, mailer, photos, moderator, newsletter, quiz, tokens };

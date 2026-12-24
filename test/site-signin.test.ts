@@ -17,6 +17,7 @@ import { MemoryStore } from '../src/store/memory.ts';
 import { addPlayer, nowSeconds } from '../src/store/store.ts';
 import { ada, ben, sign } from './support/fixtures.ts';
 import { ScriptedModerator } from './support/moderator.ts';
+import { browserMark } from './support/browser.ts';
 
 const SITE = 'https://example.test';
 const QUIZ = 'https://quiz.example.test';
@@ -67,14 +68,26 @@ async function setup(open: boolean | undefined) {
   photos.files.set(`held/ph-${HELD}/thumb`, Buffer.from('held-thumb'));
   photos.files.set(`held/ph-${BENS}/thumb`, Buffer.from('bens-thumb'));
 
+  // A browser keeps a mark per host: the site's and Quiz's.
+  const browsers = { site: browserMark(), quiz: browserMark() };
   const request = async (
     path: string,
-    init: { form?: Record<string, string>; as?: string; cookie?: string; origin?: string | null; front?: 'quiz' } = {}
+    init: {
+      form?: Record<string, string>;
+      as?: string;
+      cookie?: string;
+      origin?: string | null;
+      front?: 'quiz';
+      /** Sent from another browser than the one the helper has been: without its sign-in mark. */
+      elsewhere?: boolean;
+    } = {}
   ) => {
     const headers: Record<string, string> = {};
     if (init.front) headers['X-RSM-Front'] = init.front;
     const cookie = init.cookie ?? (init.as ? `rsm_session=${tokens[init.as]}` : undefined);
     if (cookie) headers.cookie = cookie;
+    const browser = browsers[init.front ?? 'site'];
+    if (!init.elsewhere) browser.send(headers);
     let body: string | undefined;
     if (init.form) {
       headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -82,6 +95,7 @@ async function setup(open: boolean | undefined) {
       if (init.origin !== null) headers.origin = init.origin ?? (init.front ? QUIZ : SITE);
     }
     const res = await app.request(path, { method: body !== undefined ? 'POST' : 'GET', headers, body });
+    if (!init.elsewhere) browser.keep(res);
     return { res, html: await res.text(), location: res.headers.get('location'), cookies: res.headers.getSetCookie() };
   };
   return { app, store, mailer, photos, newsletter, request, tokens };
@@ -559,4 +573,94 @@ test('open, a page asks who is signed in once, and sends the cookies again once'
   };
   await t.request('/post', { as: 'ada' });
   assert.equal(reads, 1);
+});
+
+test('open, a sign-in is finished only in the browser that asked for it', async () => {
+  const t = await setup(true);
+  const sent = await t.request('/signin', { form: { email: 'pat@example.com' } });
+  const mark = cookieNamed(sent.cookies, 'rsm_signin')!;
+  assert.match(mark, /^rsm_signin=[\w-]{43}; Max-Age=900; Path=\/signin; HttpOnly; Secure; SameSite=Lax$/);
+  const mail = t.mailer.sent[0]!;
+  const link = /(https:\/\/example\.test\/signin\/link\?[^\s]+)/.exec(mail.text)![1]!;
+  const path = link.slice(SITE.length);
+  const loginId = /l=([0-9A-Z]{26})/.exec(link)![1]!;
+  const token = /t=([\w-]+)/.exec(link)![1]!;
+  const code = /code is (\d{6})/.exec(mail.subject)![1]!;
+  // Only the hash of the mark is kept.
+  const row = (await t.store.getLogin(loginId))!;
+  assert.match(row.markHash!, /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(row).includes(mark.slice('rsm_signin='.length, 'rsm_signin='.length + 43)));
+
+  // Another browser: the link's page says where to go, and its post signs nobody in.
+  const opened = await t.request(path, { elsewhere: true });
+  assert.equal(opened.res.status, 400);
+  assert.ok(plain(opened.html).includes('This sign-in was started in another browser.'));
+  assert.ok(!opened.html.includes('name="token"'), 'no button to press');
+  const posted = await t.request('/signin/link', { form: { login: loginId, token }, elsewhere: true });
+  assert.equal(posted.res.status, 400);
+  assert.ok(plain(posted.html).includes('This sign-in was started in another browser.'));
+  assert.deepEqual(posted.cookies, []);
+  // A mark of its own is no better than none.
+  const forged = await t.request('/signin/link', {
+    form: { login: loginId, token },
+    cookie: `rsm_signin=${'x'.repeat(43)}`,
+    elsewhere: true
+  });
+  assert.equal(forged.res.status, 400);
+  // The code is refused there too, however often, and no try is counted.
+  for (let i = 0; i < 7; i++) {
+    const tried = await t.request('/signin/code', { form: { login: loginId, code }, elsewhere: true });
+    assert.equal(tried.location, `/signin/code?l=${loginId}&said=browser`);
+    assert.deepEqual(tried.cookies, []);
+  }
+  const told = await t.request(`/signin/code?l=${loginId}&said=browser`, { elsewhere: true });
+  assert.ok(plain(told.html).includes('Type the code there, or sign in again here.'));
+  assert.equal((await t.store.getLogin(loginId))!.attempts, 0);
+  // Nor through the app's API, which carries no mark.
+  const api = await t.app.request('/api/v1/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ login_id: loginId, token })
+  });
+  assert.equal(api.status, 401);
+  assert.match(((await api.json()) as { error: { message: string } }).error.message, /another browser/);
+
+  // The browser that asked still signs in, by the link.
+  const page = await t.request(path);
+  assert.equal(page.res.status, 200);
+  assert.ok(page.html.includes('name="token"'));
+  const done = await t.request('/signin/link', { form: { login: loginId, token } });
+  assert.equal(done.res.status, 303);
+  assert.ok(cookieNamed(done.cookies, 'rsm_session'));
+});
+
+test('open, “Send the email again” and Quiz keep to the asking browser too', async () => {
+  const t = await setup(true);
+  const first = await t.request('/signin', { form: { email: 'pat@example.com' } });
+  const mark = cookieNamed(first.cookies, 'rsm_signin')!.split(';')[0]!;
+  const firstId = /l=([0-9A-Z]{26})/.exec(t.mailer.sent[0]!.text)![1]!;
+  const again = await t.request('/signin', { form: { again: '1', login: firstId } });
+  assert.equal(cookieNamed(again.cookies, 'rsm_signin')!.split(';')[0], mark, 'the browser keeps its mark');
+  const secondId = /l=([0-9A-Z]{26})/.exec(t.mailer.sent[1]!.text)![1]!;
+  const code = /code is (\d{6})/.exec(t.mailer.sent[1]!.subject)![1]!;
+  assert.equal((await t.store.getLogin(secondId))!.markHash, (await t.store.getLogin(firstId))!.markHash);
+  const done = await t.request('/signin/code', { form: { login: secondId, code } });
+  assert.ok(cookieNamed(done.cookies, 'rsm_session'));
+
+  // Quiz: its email's link lands on /signin, on Quiz's own host with a mark of its own.
+  await t.request('/signin', { form: { email: 'quinn@example.com' }, front: 'quiz' });
+  const link = /(https:\/\/quiz\.example\.test\/signin\?[^\s]+)/.exec(t.mailer.sent[2]!.text)![1]!;
+  const path = link.slice(QUIZ.length);
+  const elsewhere = await t.request(path, { front: 'quiz', elsewhere: true });
+  assert.equal(elsewhere.res.status, 400);
+  assert.ok(plain(elsewhere.html).includes('This sign-in was started in another browser.'));
+  const here = await t.request(path, { front: 'quiz' });
+  assert.equal(here.res.status, 200);
+  assert.ok(here.html.includes('name="token"'));
+});
+
+test('the privacy page says a cookie notes the asking browser while you sign in', async () => {
+  const t = await setup(true);
+  const privacy = plain((await t.request('/privacy')).html);
+  assert.equal(privacy.split('notes which browser asked').length - 1, 2, 'for Quiz and for the website');
 });

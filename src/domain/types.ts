@@ -138,6 +138,11 @@ export type Login = {
    * long), kept with the sign-in so it comes back on the sign once they are in. Never logged.
    */
   carry?: { to: string; text: string };
+  /**
+   * The website and Quiz: the hash of the mark the asking browser keeps in a cookie
+   * (src/quiz/session.ts), so the link and the code work only there. The app's sign-ins have none.
+   */
+  markHash?: string;
   createdAt: string;
   /** Epoch seconds; the table's time-to-live attribute. */
   expiresAt: number;
