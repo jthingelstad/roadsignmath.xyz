@@ -21,6 +21,7 @@ import type {
   SignNumber,
   Way
 } from '../domain/types.ts';
+import { withFinderNames } from '../api/views.ts';
 import { ModeratorUnavailable, plainAlt, type Moderator, type Post } from '../moderation/moderator.ts';
 import { removeSignKudos, sweepSignKudos } from '../hearts.ts';
 import { renditions, type PhotoStore } from '../photos.ts';
@@ -698,12 +699,14 @@ async function judgeReport(
     if (!large && expected === 'shown') large = await photos.get(photo.id, 'large', 'held');
     if (large) larges.push(large);
   }
+  // The names as the sign's page shows them now.
+  const people = new Map((await store.allPlayers()).map((p) => [p.id, p]));
   const post: Post = {
     title: sign.title,
     caption: sign.caption,
     numbers: sign.numbers.map((n) => n.value),
     place: sign.place.label,
-    finders: sign.finders.map((f) => f.name),
+    finders: withFinderNames(people, sign).finders.map((f) => f.name),
     photos: larges
   };
   const verdict = await moderate(store, 'report', () => moderator.reviewReport(post, reason), now);

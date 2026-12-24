@@ -13,6 +13,7 @@ import type { Store } from '../store/store.ts';
 import {
   byNewest,
   earnedBadgeView,
+  finderName,
   isPublic,
   photoUrl,
   playerStats,
@@ -99,7 +100,12 @@ export function signRecord(data: OpenData, sign: Sign) {
     })),
     finders: sign.finders.map((f) => {
       const person = personOf(data, f.playerId);
-      return { name: f.name, handle: person?.handle ?? null, url: person?.url ?? null, role: f.role };
+      return {
+        name: finderName(data.people, f),
+        handle: person?.handle ?? null,
+        url: person?.url ?? null,
+        role: f.role
+      };
     }),
     way_count: ways.length,
     ways: ways.map((w) => ({
@@ -247,7 +253,7 @@ export function signsGeoJson(data: OpenData) {
           approximate: s.place.approximate,
           math: first?.text ?? null,
           way_count: (data.ways.get(s.id) ?? []).length,
-          finders: s.finders.map((f) => f.name).join(', '),
+          finders: s.finders.map((f) => finderName(data.people, f)).join(', '),
           photo_url: photo ? photoUrl(urls, photo.id, 'large') : null,
           thumb_url: photo ? photoUrl(urls, photo.id, 'thumb') : null
         }

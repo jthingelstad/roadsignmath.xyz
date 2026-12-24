@@ -26,7 +26,7 @@ import type { Child, FC, PropsWithChildren } from 'hono/jsx';
 import type { ApiOptions } from '../api/app.ts';
 import { LIMITS } from '../api/contract.ts';
 import { ApiError } from '../api/errors.ts';
-import { isPublic, photoUrl, playerPath, signPath, type Urls } from '../api/views.ts';
+import { isPublic, photoUrl, playerPath, signPath, withFinderNames, type Urls } from '../api/views.ts';
 import type { Player, Sign } from '../domain/types.ts';
 import { reportDuplicate, reportPlayer, reportSign } from '../posting/posting.ts';
 import { similarSigns } from '../posting/similar.ts';
@@ -161,7 +161,8 @@ export function mountReports(app: Hono, { options, jar, page, quiz }: ReportFron
       lng,
       sign.numbers.map((n) => n.value)
     );
-    return near.slice(0, CHOICES);
+    const people = new Map((await store.allPlayers()).map((p) => [p.id, p]));
+    return near.slice(0, CHOICES).map((n) => ({ ...n, sign: withFinderNames(people, n.sign) }));
   }
 
   /** The player a form is for, by handle, when their page answers, else undefined. */
