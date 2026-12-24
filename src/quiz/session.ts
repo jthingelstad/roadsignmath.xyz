@@ -29,6 +29,11 @@ import { nowSeconds, type Store } from '../store/store.ts';
 export const COOKIE = 'rsm_quiz';
 /** The shared cookie, for <domain> and its names, while the site's sign-in is open. */
 export const SESSION_COOKIE = 'rsm_session';
+/**
+ * The mark of the browser that asked for a sign-in, for as long as the sign-in lasts. The edge
+ * forwards it on the signed-in paths and to Quiz (infra/template.yaml).
+ */
+export const SIGNIN_COOKIE = 'rsm_signin';
 /** The marker the site's pages read for the header's face. Holds no secret; scripts may read it. */
 export const MARKER_COOKIE = 'rsm_me';
 
